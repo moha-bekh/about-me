@@ -443,11 +443,12 @@ def _cmd_summary(cmd: list[str], cwd: str | None) -> tuple[str, str | None]:
 def run(cmd: list[str], cwd: str | None = None, timeout: int = 120, source_id: str = "-",
         quiet_rc: tuple = ()) -> str | None:
     """Run a read-only command; None on failure. Return codes in quiet_rc are expected answers
-    (e.g. `git symbolic-ref -q` on a detached HEAD), not errors: None without a warning."""
+    (e.g. `git symbolic-ref -q` on a detached HEAD, `pgrep` with no match), not errors: their
+    stdout is returned and no warning is logged."""
     try:
         p = subprocess.run(cmd, cwd=cwd, env=_subprocess_env(), capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
         if p.returncode in quiet_rc:
-            return None
+            return p.stdout.decode("utf-8", "replace")
         if p.returncode != 0:
             what, path = _cmd_summary(cmd, cwd)
             ERRORS.add(source_id, "command", f"{what} -> rc={p.returncode}: {p.stderr.decode('utf-8', 'replace')[:300]}", path, "warning")

@@ -154,6 +154,15 @@ class TestBrowsersAndUrls(unittest.TestCase):
             common.ERRORS.items.clear()
             os.rmdir(d)
 
+    def test_run_quiet_rc_returns_stdout_without_warning(self):
+        common.ERRORS.items.clear()
+        out = common.run([sys.executable, "-c", "print('none'); raise SystemExit(1)"], quiet_rc=(1,))
+        self.assertEqual(out.strip(), "none")
+        self.assertEqual(common.ERRORS.items, [])
+        self.assertIsNone(common.run([sys.executable, "-c", "raise SystemExit(2)"], quiet_rc=(1,)))
+        self.assertEqual(len(common.ERRORS.items), 1)     # other codes are still reported
+        common.ERRORS.items.clear()
+
     def test_git_sanitize(self):
         self.assertEqual(git_repos.sanitize_url("https://tok" + ":x-oauth@github.com/a/b.git"), "https://github.com/a/b.git")
         self.assertEqual(git_repos.lang_of("src/x.bpf.c"), "eBPF C")

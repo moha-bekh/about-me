@@ -57,8 +57,9 @@ def collect_inventory(ctx: Ctx):
     results["npm_global_packages.jsonl"] = len(npm_rows)
     ctx.write_derived(s, "raw/development-tools/npm_global_packages.jsonl", jsonl_bytes(npm_rows),
                       "read from global node_modules/*/package.json (npm CLI not invoked)")
-    running = run(["pgrep", "-x", "OrbStack"]) or run(["pgrep", "-x", "dockerd"]) or run(["pgrep", "-f", "colima daemon"]) \
-        or run(["pgrep", "-x", "podman"])
+    q = (1,)  # pgrep rc=1: no matching process, an answer rather than an error
+    running = run(["pgrep", "-x", "OrbStack"], quiet_rc=q) or run(["pgrep", "-x", "dockerd"], quiet_rc=q) \
+        or run(["pgrep", "-f", "colima daemon"], quiet_rc=q) or run(["pgrep", "-x", "podman"], quiet_rc=q)
     if running and __import__("shutil").which("docker"):
         for name, cmd in {"docker_ps_all.jsonl": ["docker", "ps", "-a", "--no-trunc", "--format", "{{json .}}"],
                           "docker_images.jsonl": ["docker", "images", "--format", "{{json .}}"],

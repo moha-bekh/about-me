@@ -105,7 +105,8 @@ def describe(env: Env, data_root: str, mid: str, method: str, with_versions: boo
                 info["cpu"] = m.group(1).strip() if m else None
         except OSError:
             pass
-        info["virtualization_hint"] = (run(["systemd-detect-virt"], timeout=5) or "").strip() or None
+        # systemd-detect-virt prints "none" and exits 1 on bare metal: an answer, not an error
+        info["virtualization_hint"] = (run(["systemd-detect-virt"], timeout=5, quiet_rc=(1,)) or "").strip() or None
     info["cpu_count"] = os.cpu_count()
     try:
         du = shutil.disk_usage(os.path.dirname(data_root) if not os.path.exists(data_root) else data_root)

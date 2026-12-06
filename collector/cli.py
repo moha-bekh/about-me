@@ -277,6 +277,14 @@ def cmd_import_takeout(args) -> int:
     return 0
 
 
+def cmd_import_backup(args) -> int:
+    from .runner import run_backup
+    env, root = _env_and_root(args)
+    r = run_backup(env, root, args.root, args.label, dry_run=args.dry_run, excluded=args.exclude or [],
+                   high=args.high_sensitivity or [], quiet=args.quiet)
+    return 0 if r else 1
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m collector", description="Learning Engine phase-00 collector")
     ap.add_argument("--version", action="version", version=f"collector {__version__} (schema {SCHEMA_VERSION})")
@@ -316,6 +324,15 @@ def main(argv=None) -> int:
     t.add_argument("--account", required=True, help="Google account address (stored locally only; hashed into the account id)")
     t.add_argument("--dry-run", action="store_true", help="parse and count, write nothing")
     t.set_defaults(fn=cmd_import_takeout)
+    b = sub.add_parser("import-backup", parents=[common],
+                       help="collect a backup / external-disk folder of old dev directories (git history + documents)")
+    b.add_argument("root", help="backup directory (read only)")
+    b.add_argument("--label", required=True, help="name of this backup (letters, digits, . _ -)")
+    b.add_argument("--exclude", action="append", help="path relative to root never to read (repeatable)")
+    b.add_argument("--high-sensitivity", action="append", help="path relative to root: documents metadata-only (repeatable)")
+    b.add_argument("--dry-run", action="store_true")
+    b.add_argument("--quiet", action="store_true")
+    b.set_defaults(fn=cmd_import_backup)
     args = ap.parse_args(argv)
     from .common import cleanup_subprocess_home, configure_subprocess_home
     configure_subprocess_home(detect(home=args.home).home if args.home else detect().home)

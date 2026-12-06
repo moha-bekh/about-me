@@ -55,3 +55,18 @@ python3 -m collector verify --dir ~/learning-engine-data/imports/google-takeout/
 - Re-running is idempotent; importing new zips for the same account adds to the same directory.
 - Import directories are not included by `export` yet.
 - Optional config key `youtube_technical_channels`: extra channel titles to classify as technical.
+
+## import-backup — backups / external disks of old dev folders
+
+```sh
+python3 -m collector import-backup /Volumes/<disk>/backup/dev --label <name> --dry-run
+python3 -m collector import-backup /Volumes/<disk>/backup/dev --label <name> [--exclude rel/path] [--high-sensitivity rel/path]
+python3 -m collector verify --dir ~/learning-engine-data/imports/backups/<name>
+```
+
+- The backup root is treated as a pseudo-home: the `git` and `documents` adapters run on it unchanged (read only).
+- Output: `<data-root>/imports/backups/<label>/` — kept apart from machine directories (no merge, no dedup yet).
+- Git: commit history + attribution (same identity rules as `collect`); no source code copied.
+- Documents: inventory; text documents ≤ 2 MiB copied byte-exact to `restricted/documentation/` (never `raw/`);
+  `--high-sensitivity` paths are metadata-only, `--exclude` paths are never read.
+- Filesystem dates of a copied backup are copy dates: only dates inside the data (commits, reflogs) count as activity.

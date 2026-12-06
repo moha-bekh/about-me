@@ -49,6 +49,36 @@ class EndToEnd(unittest.TestCase):
         cls.s1 = run_collect(cls.env, cls.data_root, dry_run=False, quiet=True)
         cls.out = cls.s1["data_dir"]
 
+    def test_20_import_backup(self):
+        from collector.runner import run_backup
+        bk = tempfile.mkdtemp(prefix="le-backup-")
+        try:
+            shutil.copy(os.path.join(self.home, ".gitconfig"), os.path.join(bk, ".gitconfig"))
+            make_repo(bk, "old/proj")
+            w(os.path.join(bk, "notes", "roadmap.md"), "# Roadmap\n- learn rust\n")
+            w(os.path.join(bk, "secret-stuff", "plan.md"), "# Private\n")
+            before = tree_hashes(bk)
+            s = run_backup(self.env, self.data_root, bk, "test-bk", high=["secret-stuff"], quiet=True)
+            self.assertEqual(tree_hashes(bk), before)  # backup untouched
+            out = s["data_dir"]
+            self.assertTrue(out.endswith(os.path.join("imports", "backups", "test-bk")))
+            self.assertEqual(s["errors"], 0)
+            srcs = {d["key"]: d for d in json.load(open(os.path.join(out, "inventory", "sources.json")))["sources"]}
+            g = srcs["git/repositories"]
+            self.assertEqual(g["record_count"], 3)
+            self.assertEqual(g["metrics"]["commits_attributed_to_user"], 2)  # Bob's commit is not the user's
+            self.assertTrue(os.path.exists(os.path.join(out, "restricted", "documentation", "notes", "roadmap.md")))
+            self.assertFalse(os.path.exists(os.path.join(out, "restricted", "documentation", "secret-stuff", "plan.md")))
+            self.assertFalse(any(fn.endswith((".rs", ".c")) for _, _, fns in os.walk(out) for fn in fns))  # no source code
+            from collector.verify import verify_dir
+            self.assertTrue(verify_dir(out)["ok"])
+            s2 = run_backup(self.env, self.data_root, bk, "test-bk", high=["secret-stuff"], quiet=True)
+            self.assertEqual(s2["errors"], 0)
+            with self.assertRaises(ValueError):
+                run_backup(self.env, self.data_root, bk, "../escape", quiet=True)
+        finally:
+            shutil.rmtree(bk, ignore_errors=True)
+
     @classmethod
     def tearDownClass(cls):
         devtools.collect_inventory, devtools.system_package_logs = cls._orig_inv, cls._orig_logs

@@ -295,3 +295,129 @@ def run_collect(env: Env, data_root: str, dry_run: bool, skip: set[str] = frozen
                "checksummed_files": n_ck, "duration_s": run_meta["duration_s"]}
     say(json.dumps(summary, indent=2))
     return summary
+
+
+def run_backup(env: Env, data_root: str, root: str, label: str, dry_run: bool = False, excluded=(), high=(),
+               quiet: bool = False) -> dict:
+    """Collect a backup / external-disk directory of old dev folders.
+
+    The backup root is treated as a pseudo-home: the git and documents adapters run on it unchanged
+    (read-only, metadata + commit history; text documents copied to restricted/ only; no source code copied).
+    Output: <data_root>/imports/backups/<label>/ — never merged into a machine directory.
+    """
+    import dataclasses
+    import re as _re
+    from .adapters import git_repos
+    if not _re.fullmatch(r"[A-Za-z0-9._-]{1,64}", label):
+        raise ValueError("label: letters, digits, . _ - only")
+    root = os.path.realpath(root)
+    if not os.path.isdir(root):
+        raise FileNotFoundError(root)
+    os.umask(0o077)
+    ERRORS.items.clear()
+    os.makedirs(data_root, mode=0o700, exist_ok=True)
+    benv = dataclasses.replace(env, home=root)
+    configure_subprocess_home(env.home)
+    cfg = dict(config_mod.load(data_root))
+    # home-relative path rules do not apply inside a backup root: only the ones given for this backup
+    cfg["excluded_paths"] = list(excluded)
+    cfg["high_sensitivity_paths"] = list(high)
+    base = os.path.join(data_root, "imports", "backups", label)
+    out_run = os.path.join(base, "dry-run") if dry_run else base
+    for d in (os.path.join(data_root, "imports"), os.path.join(data_root, "imports", "backups"), base, out_run):
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        os.chmod(d, 0o700)
+    for d in ("inventory", "reports") + (() if dry_run else ("raw/git", "restricted")):
+        os.makedirs(os.path.join(out_run, d), mode=0o700, exist_ok=True)
+    say = (lambda *a: None) if quiet else (lambda *a: print(*a, flush=True))
+    started, t0 = time.time(), iso(now())
+    mode = "dry-run" if dry_run else "collect"
+    mid = f"backup-{label}"
+    ctx = Ctx(out_run, mode, mid, env=benv, cfg=cfg)
+    for name, fn in (("git", git_repos.collect_git),
+                     ("documents", lambda c: docs.collect_docs(c, [r["path"] for r in getattr(c, "repos", [])]))):
+        t = time.time()
+        say(f"[run ] {name} ...")
+        try:
+            fn(ctx)
+            say(f"[done] {name} ({time.time() - t:.1f}s)")
+        except Exception:
+            ERRORS.add("adapter:" + name, "adapter", traceback.format_exc()[-1500:])
+            say(f"[FAIL] {name} (see inventory/errors.jsonl)")
+    for s in ctx.sources:
+        if s.d["status"] == "pending":
+            s.set(status="error", notes=(s.d.get("notes") or "") + " [internal: adapter left status pending]")
+    integrity = verify_integrity(ctx, started)
+    inv = os.path.join(out_run, "inventory")
+    meta = {"schema_version": SCHEMA_VERSION, "machine_id": mid, "mode": mode, "generated_at": iso(now())}
+    src_dicts = [s.to_dict() for s in ctx.sources]
+    write_json(os.path.join(inv, "sources.json"), {**meta, "sources": src_dicts})
+    write_json(os.path.join(inv, "repositories.json"), {**meta, "identities": getattr(ctx, "identities", None) or [],
+                                                         "repositories": getattr(ctx, "repos", None) or []})
+    write_jsonl(os.path.join(inv, "files.jsonl"), ctx.files)
+    write_json(os.path.join(inv, "coverage.json"), coverage(src_dicts, mid))
+    write_jsonl(os.path.join(inv, "errors.jsonl"), ERRORS.items)
+    write_json(os.path.join(inv, "source_integrity.json"), integrity)
+    write_json(os.path.join(inv, "subprocess_side_effects.json"), {"schema_version": SCHEMA_VERSION,
+                                                                   "files": subprocess_side_effects()})
+    cleanup_subprocess_home()
+    write_json(os.path.join(out_run, "backup.json"), {
+        "schema_version": SCHEMA_VERSION, "kind": "backup", "label": label, "root": root,
+        "collected_from_machine": machine_id(env, data_root)[0], "collected_at": t0,
+        "excluded_paths": list(excluded), "high_sensitivity_paths": list(high),
+        "note": "filesystem dates of a copied backup reflect the copy, not the work: only dates inside the data "
+                "(git commits, reflogs) are activity dates"})
+    prev = {}
+    mp = os.path.join(out_run, "manifest.json")
+    if os.path.exists(mp) and not dry_run:
+        with open(mp) as f:
+            prev = json.load(f)
+    cur = {m["path"]: m for m in ctx.manifest}
+    kept = [dict(m, write_status="retained_from_previous_run") for m in prev.get("artefacts", [])
+            if m["path"] not in cur and os.path.exists(os.path.join(out_run, m["path"]))]
+    artefacts = sorted(list(cur.values()) + kept, key=lambda m: m["path"])
+    write_json(mp, {"schema_version": SCHEMA_VERSION, "collector_version": __version__, "kind": "backup-import",
+                    "label": label, "mode": mode, "started_at": t0, "finished_at": iso(now()), "network_used": False,
+                    "sudo_used": False, "sources_opened_for_writing": False, "artefacts_count": len(artefacts),
+                    "artefacts": artefacts})
+    _backup_report(out_run, ctx, label, integrity)
+    for dp, dns, _ in os.walk(out_run):
+        for d in dns:
+            os.chmod(os.path.join(dp, d), 0o700)
+    n_ck = write_checksums(out_run)
+    shutil.rmtree(os.path.join(out_run, ".tmp"), ignore_errors=True)
+    summary = {"mode": mode, "label": label, "data_dir": out_run, "sources": len(ctx.sources),
+               "artefacts_written_this_run": len(ctx.manifest), "files_inventoried": len(ctx.files),
+               "errors": len(ERRORS.items), "sources_changed_during_run": len(integrity["changed"]),
+               "checksummed_files": n_ck, "duration_s": round(time.time() - started, 1)}
+    say(json.dumps(summary, indent=2))
+    return summary
+
+
+def _backup_report(out: str, ctx: Ctx, label: str, integrity: dict):
+    repos = getattr(ctx, "repos", None) or []
+    srcs = [s.to_dict() for s in ctx.sources]
+    g = next((d for d in srcs if d["key"] == "git/repositories"), {})
+    doc = next((d for d in srcs if d["key"] == "documentation/inventory"), {})
+    m = g.get("metrics") or {}
+    L = [f"# Import de sauvegarde `{label}`\n",
+         f"- Dépôts Git : {len(repos)} (dont sans aucun commit : {sum(1 for r in repos if not r.get('head_commit'))}).",
+         f"- Commits lus (tous auteurs) : {g.get('record_count')}.",
+         f"- Commits attribués à l'utilisateur (confirmed + probable) : {g.get('timestamped_records')}, "
+         f"{g.get('first_activity')} → {g.get('last_activity')} ({g.get('distinct_active_days')} jours distincts).",
+         "- Métriques Git : " + ", ".join(f"{k}={v}" for k, v in m.items() if isinstance(v, int)),
+         f"- Documents inventoriés : {doc.get('file_count')} (copiés dans restricted/ si texte ≤ 2 Mio et non sensibles).",
+         f"- Fichiers inventoriés : {len(ctx.files)} ; avertissements/erreurs : {len(ERRORS.items)} ; "
+         f"sources modifiées pendant la lecture : {len(integrity.get('changed', []))}.",
+         "", "## Limites\n",
+         "- Les dates de fichiers d'une sauvegarde copiée sont celles de la copie : seules les dates internes "
+         "(commits, reflogs) sont des dates d'activité.",
+         "- Les dépôts clonés (cours, projets tiers) contiennent surtout des commits d'autres auteurs : seuls les commits "
+         "attribués comptent comme activité de l'utilisateur.",
+         "- Pas de dédoublonnage avec les autres collectes (machines, autres sauvegardes) : fusion par hash de commit "
+         "dans une phase ultérieure.",
+         "- Aucun code source copié ; les documents texte vont dans restricted/ uniquement."]
+    p = os.path.join(out, "reports", "BACKUP_REPORT.md")
+    with open(p, "w") as f:
+        f.write("\n".join(L) + "\n")
+    os.chmod(p, 0o600)

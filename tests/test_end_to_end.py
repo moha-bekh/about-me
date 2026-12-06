@@ -146,6 +146,8 @@ class EndToEnd(unittest.TestCase):
         man = self.load("manifest.json")
         statuses = {a["write_status"] for a in man["artefacts"]}
         self.assertTrue(statuses <= {"unchanged", "retained_from_previous_run"}, statuses)
+        self.assertEqual(s2["artefacts_written_this_run"], 0)   # nothing rewritten on an identical re-run
+        self.assertEqual(s2["artefacts_total"], len(man["artefacts"]))
         hist = os.path.join(self.home, ".claude", "history.jsonl")
         with open(hist, "a") as f:
             f.write(json.dumps({"display": "second", "timestamp": 1704880900000}) + "\n")

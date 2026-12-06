@@ -289,7 +289,8 @@ def run_collect(env: Env, data_root: str, dry_run: bool, skip: set[str] = frozen
     n_ck = write_checksums(out_run)
     shutil.rmtree(os.path.join(out_run, ".tmp"), ignore_errors=True)
     summary = {"mode": mode, "machine_id": mid, "data_dir": out_run, "sources": len(ctx.sources),
-               "artefacts_written_this_run": len(ctx.manifest), "files_inventoried": len(ctx.files),
+               "artefacts_written_this_run": sum(1 for m in ctx.manifest if m["write_status"] not in ("unchanged", "retained_from_previous_run")),
+               "artefacts_total": len(ctx.manifest), "files_inventoried": len(ctx.files),
                "errors": len(ERRORS.items), "sources_changed_during_run": len(integrity["changed"]),
                "checksummed_files": n_ck, "duration_s": run_meta["duration_s"]}
     say(json.dumps(summary, indent=2))

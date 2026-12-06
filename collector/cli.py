@@ -173,8 +173,15 @@ def cmd_collect(args) -> int:
 
 def _data_dir(args) -> str:
     env, root = _env_and_root(args)
+    if getattr(args, "dir", None):
+        out = os.path.realpath(args.dir)
+        if not (out + os.sep).startswith(root + os.sep):
+            print(f"--dir must be inside the data root {root}", file=sys.stderr)
+            sys.exit(2)
+        if os.path.isdir(out):
+            return out
     mid, _ = machine_id(env, root)
-    out = os.path.join(root, args.machine or mid)
+    out = os.path.realpath(args.dir) if getattr(args, "dir", None) else os.path.join(root, args.machine or mid)
     if not os.path.isdir(out):
         print(f"no data directory {out} — run `python3 -m collector collect` first", file=sys.stderr)
         sys.exit(2)
@@ -236,6 +243,34 @@ def cmd_audit_repo(args) -> int:
     return 0 if r["clean"] else 1
 
 
+def cmd_import_takeout(args) -> int:
+    from .imports.google_takeout import import_takeout
+    env, root = _env_and_root(args)
+    zips = [os.path.realpath(z) for z in args.zips]
+    missing = [z for z in zips if not os.path.isfile(z)]
+    if missing:
+        print("missing archive(s): " + ", ".join(missing), file=sys.stderr)
+        return 2
+    s = import_takeout(zips, root, args.account, dry_run=args.dry_run, cfg=config_mod.load(root))
+    if args.json:
+        _p({k: v for k, v in s.items() if k != "inventories"})
+        return 0
+    yt, ma = s.get("youtube", {}), s.get("my_activity", {})
+    print(f"account {s['account_id']} — {s['archives']} archive(s){' (dry-run, nothing written)' if args.dry_run else ''}")
+    print(f"  youtube watch: {yt.get('watch_user', 0)} user views ({yt.get('watch_ads_excluded', 0)} ads excluded), "
+          f"{yt.get('watch_technical', 0)} technical; search: {yt.get('search_user', 0)} ({yt.get('search_technical', 0)} technical); "
+          f"subscriptions: {yt.get('subscriptions', 0)} ({yt.get('subscriptions_technical', 0)} technical)")
+    for prod, m in ma.items():
+        print(f"  my activity / {prod}: {m['user']} entries, {m['technical_or_ai']} kept")
+    for w in s.get("warnings", []):
+        print(f"  WARNING: {w}")
+    if s.get("redactions"):
+        print(f"  redactions: {s['redactions']}")
+    if not args.dry_run:
+        print(f"  data: {s['data_dir']} (report: reports/IMPORT_REPORT.md)")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m collector", description="Learning Engine phase-00 collector")
     ap.add_argument("--version", action="version", version=f"collector {__version__} (schema {SCHEMA_VERSION})")
@@ -258,6 +293,8 @@ def main(argv=None) -> int:
                           ("report", cmd_report, "regenerate reports from inventory")):
         p = sub.add_parser(name, parents=[common], help=hlp)
         p.add_argument("--machine", help="machine id (default: this machine)")
+        if name == "verify":
+            p.add_argument("--dir", help="any data directory under the data root (e.g. imports/google-takeout/<account-id>)")
         p.set_defaults(fn=fn)
     e = sub.add_parser("export", parents=[common], help="build a shareable archive (sensitive/unverified data excluded)")
     e.add_argument("--machine")
@@ -268,6 +305,11 @@ def main(argv=None) -> int:
     a = sub.add_parser("audit-repo", parents=[common], help="check the code repository for personal data / secrets")
     a.add_argument("--marker", action="append", help="additional string that must not appear (repeatable)")
     a.set_defaults(fn=cmd_audit_repo)
+    t = sub.add_parser("import-takeout", parents=[common], help="import Google Takeout zip(s) for one Google account")
+    t.add_argument("zips", nargs="+", help="takeout-*.zip files (read only, never extracted to disk)")
+    t.add_argument("--account", required=True, help="Google account address (stored locally only; hashed into the account id)")
+    t.add_argument("--dry-run", action="store_true", help="parse and count, write nothing")
+    t.set_defaults(fn=cmd_import_takeout)
     args = ap.parse_args(argv)
     from .common import cleanup_subprocess_home, configure_subprocess_home
     configure_subprocess_home(detect(home=args.home).home if args.home else detect().home)

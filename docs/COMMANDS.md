@@ -37,3 +37,21 @@ python3 -m collector export
 
 ## Exit codes
 `0` success · `1` check failed (doctor/verify/audit-repo) · `2` no data directory yet.
+
+## import-takeout — Google Takeout (per account)
+
+```sh
+python3 -m collector import-takeout ~/Downloads/<dir>/takeout-*.zip --account <google-address> --dry-run
+python3 -m collector import-takeout ~/Downloads/<dir>/takeout-*.zip --account <google-address>
+python3 -m collector verify --dir ~/learning-engine-data/imports/google-takeout/<account-id>
+```
+
+- Zips are read in place (never extracted to disk, never modified) and copied byte-for-byte to `restricted/native/`.
+- Output: `<data-root>/imports/google-takeout/<account-id>/` (`account-id` = salted hash of the address).
+- Parsed: YouTube watch/search history (JSON), subscriptions, playlists; any "My Activity" product exported in JSON
+  (e.g. Gemini Apps). HTML-format histories are reported with a warning (re-export as JSON).
+- `raw/` keeps technical items only (heuristic) + daily counts; full normalised records go to `restricted/parsed/`.
+  Ads are excluded; messages, uploaded videos and channel settings are never parsed.
+- Re-running is idempotent; importing new zips for the same account adds to the same directory.
+- Import directories are not included by `export` yet.
+- Optional config key `youtube_technical_channels`: extra channel titles to classify as technical.

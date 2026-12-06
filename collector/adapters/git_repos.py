@@ -107,10 +107,10 @@ def discover(ctx: Ctx, src: Source) -> list[dict]:
     return repos
 
 
-def git(repo, *args, timeout=300):
+def git(repo, *args, timeout=300, quiet_rc=()):
     return run(["git", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
                 "-c", "log.showSignature=false", "-c", "color.ui=never",
-                "-c", "core.quotepath=off", "-C", repo, *args], timeout=timeout, source_id="git")
+                "-c", "core.quotepath=off", "-C", repo, *args], timeout=timeout, source_id="git", quiet_rc=quiet_rc)
 
 
 AI_TRAILER = re.compile(r"(?im)^(co-authored-by|generated-by|assisted-by):.*\b(claude|anthropic|codex|openai|chatgpt|copilot|gemini|cursor|aider|devin)\b")
@@ -207,9 +207,9 @@ def collect_git(ctx: Ctx):
                 r["error"] = "not a usable git repository (dangling .git file / missing gitdir)"
                 r["kind"] = "broken_gitfile"
                 continue
-            head = (git(r["path"], "symbolic-ref", "-q", "--short", "HEAD") or "").strip() or None
+            head = (git(r["path"], "symbolic-ref", "-q", "--short", "HEAD", quiet_rc=(1,)) or "").strip() or None
             r["head_branch"] = head
-            r["head_commit"] = (git(r["path"], "rev-parse", "-q", "--verify", "HEAD") or "").strip() or None
+            r["head_commit"] = (git(r["path"], "rev-parse", "-q", "--verify", "HEAD", quiet_rc=(1,)) or "").strip() or None
             rem = {}
             for line in (git(r["path"], "remote", "-v") or "").splitlines():
                 parts = line.split()
@@ -227,10 +227,11 @@ def collect_git(ctx: Ctx):
             r["tags"] = [x["ref"][10:] for x in refs if x["ref"].startswith("refs/tags/")]
             cnt = (git(r["path"], "rev-list", "--all", "--count") or "0").strip()
             r["commit_count_all_refs"] = int(cnt) if cnt.isdigit() else None
-            st = git(r["path"], "status", "--porcelain=v1", "--untracked-files=no", "--ignore-submodules=all")
+            bare = r["kind"] == "bare"  # no work tree: status / stash are meaningless there
+            st = None if bare else git(r["path"], "status", "--porcelain=v1", "--untracked-files=no", "--ignore-submodules=all")
             r["uncommitted_tracked_changes"] = len(st.splitlines()) if st is not None else None
             stash = []
-            for line in (git(r["path"], "stash", "list", "--format=%H%x1f%gd%x1f%cI%x1f%gs") or "").splitlines():
+            for line in ("" if bare else git(r["path"], "stash", "list", "--format=%H%x1f%gd%x1f%cI%x1f%gs") or "").splitlines():
                 f = line.split("\x1f")
                 if len(f) == 4:
                     stash.append({"hash": f[0], "ref": f[1], "date": f[2], "message": redact_text(f[3])})

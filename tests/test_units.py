@@ -141,6 +141,19 @@ class TestBrowsersAndUrls(unittest.TestCase):
         self.assertNotIn("access_token", u)
         self.assertIn("tab=readme", u)
 
+    def test_git_command_error_names_subcommand_and_repo(self):
+        d = tempfile.mkdtemp(prefix="le-notrepo-")
+        common.ERRORS.items.clear()
+        try:
+            self.assertIsNone(git_repos.git(d, "symbolic-ref", "-q", "--short", "HEAD"))
+            e = common.ERRORS.items[-1]
+            self.assertIn("git symbolic-ref", e["error"])   # subcommand visible, -c pairs dropped
+            self.assertNotIn("core.fsmonitor", e["error"])
+            self.assertEqual(e["path"], d)                   # repository recorded in the path field
+        finally:
+            common.ERRORS.items.clear()
+            os.rmdir(d)
+
     def test_git_sanitize(self):
         self.assertEqual(git_repos.sanitize_url("https://tok" + ":x-oauth@github.com/a/b.git"), "https://github.com/a/b.git")
         self.assertEqual(git_repos.lang_of("src/x.bpf.c"), "eBPF C")

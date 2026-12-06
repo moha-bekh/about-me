@@ -425,17 +425,39 @@ def cleanup_subprocess_home():
         _SANDBOX["dir"] = None
 
 
-def run(cmd: list[str], cwd: str | None = None, timeout: int = 120, source_id: str = "-") -> str | None:
+def _cmd_summary(cmd: list[str], cwd: str | None) -> tuple[str, str | None]:
+    """Short, content-free description of a command for errors.jsonl: drops `-c key=value` config pairs,
+    moves `-C dir` into the path field, keeps the program + first 4 remaining tokens (the subcommand)."""
+    shown, path, i = [], cwd, 0
+    while i < len(cmd):
+        if cmd[i] in ("-c", "-C") and i + 1 < len(cmd) and i > 0:
+            if cmd[i] == "-C":
+                path = cmd[i + 1]
+            i += 2
+            continue
+        shown.append(cmd[i])
+        i += 1
+    return " ".join(shown[:5]), path
+
+
+def run(cmd: list[str], cwd: str | None = None, timeout: int = 120, source_id: str = "-",
+        quiet_rc: tuple = ()) -> str | None:
+    """Run a read-only command; None on failure. Return codes in quiet_rc are expected answers
+    (e.g. `git symbolic-ref -q` on a detached HEAD), not errors: None without a warning."""
     try:
         p = subprocess.run(cmd, cwd=cwd, env=_subprocess_env(), capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        if p.returncode in quiet_rc:
+            return None
         if p.returncode != 0:
-            ERRORS.add(source_id, "command", f"{' '.join(cmd[:6])} -> rc={p.returncode}: {p.stderr.decode('utf-8', 'replace')[:300]}", cwd, "warning")
+            what, path = _cmd_summary(cmd, cwd)
+            ERRORS.add(source_id, "command", f"{what} -> rc={p.returncode}: {p.stderr.decode('utf-8', 'replace')[:300]}", path, "warning")
             return None
         return p.stdout.decode("utf-8", "replace")
     except FileNotFoundError:
         return None
     except Exception as e:
-        ERRORS.add(source_id, "command", f"{' '.join(cmd[:6])}: {e}", cwd, "warning")
+        what, path = _cmd_summary(cmd, cwd)
+        ERRORS.add(source_id, "command", f"{what}: {e}", path, "warning")
         return None
 
 

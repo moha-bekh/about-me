@@ -253,5 +253,48 @@ class FirefoxXdgProfile(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class GitExpectedReturnCodes(unittest.TestCase):
+    """Detached HEAD, repository without commits and bare repository are normal states: no warnings."""
+    def test_no_warnings_for_normal_repo_states(self):
+        import subprocess
+        home = make_home()
+        root = tempfile.mkdtemp(prefix="le-data-")
+        saved_id = os.environ.get("LE_MACHINE_ID")
+        saved_env = {k: common.SAFE_ENV.get(k) for k in ("HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM")}
+        os.environ["LE_MACHINE_ID"] = "m-gitrc0000000000000000"
+        genv = dict(os.environ, HOME=home, GIT_CONFIG_GLOBAL=os.path.join(home, ".gitconfig"), GIT_CONFIG_NOSYSTEM="1")
+        for k in ("HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"):
+            common.SAFE_ENV[k] = genv[k]
+        try:
+            repo = make_repo(home, "dev/detached")
+            subprocess.run(["git", "-C", repo, "checkout", "-q", "--detach"], env=genv, check=True)
+            os.makedirs(os.path.join(home, "dev", "empty"))
+            subprocess.run(["git", "-C", os.path.join(home, "dev", "empty"), "init", "-q"], env=genv, check=True)
+            subprocess.run(["git", "clone", "-q", "--bare", repo, os.path.join(home, "dev", "bare.git")], env=genv, check=True)
+            s = run_collect(platform_env.detect(home=home, system="Linux"), root, dry_run=False, only={"git"}, quiet=True)
+            with open(os.path.join(s["data_dir"], "inventory", "errors.jsonl")) as f:
+                git_warnings = [json.loads(l) for l in f if json.loads(l)["source_id"] == "git"]
+            self.assertEqual(git_warnings, [])
+            with open(os.path.join(s["data_dir"], "inventory", "repositories.json")) as f:
+                repos = {os.path.basename(r["path"]): r for r in json.load(f)["repositories"]}
+            self.assertIsNone(repos["detached"]["head_branch"])
+            self.assertIsNotNone(repos["detached"]["head_commit"])
+            self.assertIsNone(repos["empty"]["head_commit"])
+            self.assertEqual(repos["bare.git"]["kind"], "bare")
+            self.assertIsNone(repos["bare.git"]["uncommitted_tracked_changes"])
+        finally:
+            for k, v in saved_env.items():
+                if v is None:
+                    common.SAFE_ENV.pop(k, None)
+                else:
+                    common.SAFE_ENV[k] = v
+            if saved_id is None:
+                os.environ.pop("LE_MACHINE_ID", None)
+            else:
+                os.environ["LE_MACHINE_ID"] = saved_id
+            shutil.rmtree(home, ignore_errors=True)
+            shutil.rmtree(root, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

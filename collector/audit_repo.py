@@ -87,10 +87,10 @@ def audit(repo: str, home: str, cfg: dict, extra=()) -> dict:
         cnt = (run(["git", "-C", repo, "rev-list", "--all", "--count"]) or "0").strip()
         hist["commits"] = int(cnt) if cnt.isdigit() else 0
         if hist["commits"]:
-            p = subprocess.run(["git", "-C", repo, "log", "--all", "-p", "--format=commit %H%n%an <%ae>%n%B"],
+            p = subprocess.run(["git", "-C", repo, "log", "--all", "-p", "--format=commit %H%n%B"],
                                capture_output=True, env=_subprocess_env())
-            hh = scan_text(p.stdout.decode("utf-8", "replace"), {k: v for k, v in mk.items()
-                                                                 if not k.startswith("git_")})  # own authorship is expected
+            # commit messages + diffs only: author/committer headers are the repo owner's own identity (expected)
+            hh = scan_text(p.stdout.decode("utf-8", "replace"), mk)
             hist["history_findings"] = [{"line_in_log": n, "kind": k} for n, k in hh]
     return {"repo": repo, "files_scanned": len(files), "markers_checked": sorted(mk.keys()), "findings": findings,
             "git": {"initialized": has_git, **hist}, "clean": not findings and not hist.get("history_findings")}

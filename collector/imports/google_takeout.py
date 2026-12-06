@@ -208,6 +208,7 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
     agg = {"youtube_watch": [], "youtube_search": [], "my_activity": collections.defaultdict(list),
            "subscriptions": [], "playlists": []}
     warnings = []
+    html_only = set()
 
     def put(rel, data: bytes, transformation, scope, risk):
         if dry_run:
@@ -261,7 +262,7 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
                     agg["playlists"].append({"file": info.filename.split("/")[-1], "rows": len(rows)})
                     m["records"] = len(rows)
                 elif kind in ("my_activity_html", "youtube_html_history"):
-                    warnings.append(f"{prod}: history exported in HTML — re-export 'My Activity'/YouTube history in JSON format to parse it")
+                    html_only.add(prod)  # warned below only if this product has no JSON history at all
                 elif kind == "personal_not_parsed":
                     m["note"] = "personal content (messages / uploads / channel settings): preserved in the zip copy, not parsed"
                 elif info.filename.lower().endswith(".html") and info.file_size < 200:
@@ -269,6 +270,9 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
                 inv["members"].append(m)
         inventories.append(inv)
 
+    for prod in sorted(html_only - set(agg["my_activity"]) - ({"YouTube et YouTube Music", "YouTube and YouTube Music"}
+                                                                if agg["youtube_watch"] else set())):
+        warnings.append(f"{prod}: history exported in HTML only — re-export it in JSON format to parse it")
     seen_products = {p for inv in inventories for p in inv["products"]}
     data_products = {p for inv in inventories for m in inv["members"] if m.get("records")
                      for p in [_product_of(m["member"])]}
@@ -337,7 +341,7 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
     ma = {}
     for prod, recs in agg["my_activity"].items():
         user = [r for r in recs if not r["is_ad"]]
-        is_ai = bool(re.search(r"gemini|bard|assistant", prod, re.I))
+        is_ai = bool(re.search(r"gemini|bard|assistant|mode ia|ai mode|search labs|notebooklm", prod, re.I))
         tech = user if is_ai else [r for r in user if is_technical(r.get("title"), r.get("subtitle"))]
         ma[prod] = {"records": len(recs), "user": len(user), "technical_or_ai": len(tech), "activity": act_of(user),
                     "ai_assistant_product": is_ai}

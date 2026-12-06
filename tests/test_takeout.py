@@ -34,6 +34,7 @@ def _zip(path):
         z.writestr("Takeout/YouTube et YouTube Music/messages/conversation_x.csv", "private,stuff\n")
         z.writestr("Takeout/Mon activité/Applications Gemini/MonActivité.json", json.dumps(gemini))
         z.writestr("Takeout/Mon activité/Recherche/MonActivité.html", "<html></html>")
+        z.writestr("Takeout/Mon activité/Applications Gemini/attachment.html", "<html>doc</html>")
 
 
 class TakeoutTests(unittest.TestCase):
@@ -66,7 +67,8 @@ class TakeoutTests(unittest.TestCase):
         self.assertEqual((yt["search_user"], yt["search_technical"]), (2, 1))
         self.assertEqual((yt["subscriptions"], yt["subscriptions_technical"]), (2, 1))
         self.assertIn("Applications Gemini", s["my_activity"])
-        self.assertTrue(any("HTML" in w for w in s["warnings"]))
+        self.assertTrue(any(w.startswith("Recherche: ") and "HTML" in w for w in s["warnings"]))
+        self.assertFalse(any("Gemini" in w and "HTML" in w for w in s["warnings"]))  # JSON present: html = attachment
         base = s["data_dir"]
         self.assertEqual(os.stat(base).st_mode & 0o077, 0)
         self.assertTrue(os.path.exists(os.path.join(base, "restricted", "native", "takeout-test.zip")))

@@ -1,0 +1,277 @@
+"""Command-line interface: python3 -m collector <command> [options]
+
+Commands print counts, paths and statuses only — never the content of collected histories.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import sys
+
+from . import SCHEMA_VERSION, __version__
+from . import config as config_mod
+from .common import iso, now, write_json
+from .machine import describe, machine_id
+from .platform_env import (Env, agent_locations, chromium_roots, detect, firefox_profile_roots, fish_history,
+                           nvim_state, obsidian_config, safari_dir, vscode_family, zed_dir, zoxide_db)
+
+
+def _env_and_root(args) -> tuple[Env, str]:
+    env = detect(home=args.home) if getattr(args, "home", None) else detect()
+    root = os.path.realpath(args.data_root or config_mod.default_data_root(env.home))
+    return env, root
+
+
+def _p(obj):
+    print(json.dumps(obj, indent=2, ensure_ascii=False, default=str))
+
+
+# ------------------------------------------------------------------ doctor
+def cmd_doctor(args) -> int:
+    env, root = _env_and_root(args)
+    checks = []
+
+    def chk(name, ok, detail=""):
+        checks.append({"check": name, "ok": bool(ok), "detail": detail})
+
+    chk("python >= 3.8", sys.version_info >= (3, 8), sys.version.split()[0])
+    chk("os supported", env.system in ("darwin", "linux"), f"{env.system} {env.arch} {env.distro.get('PRETTY_NAME', '')}".strip())
+    chk("git available", shutil.which("git"), shutil.which("git") or "git not found: repository adapter will report errors")
+    chk("sqlite3 module", __import__("sqlite3").sqlite_version, __import__("sqlite3").sqlite_version)
+    chk("not running as root", os.geteuid() != 0, "the collector must run as the user owning the data")
+    try:
+        os.makedirs(root, mode=0o700, exist_ok=True)
+        t = os.path.join(root, ".doctor-write-test")
+        with open(t, "w") as f:
+            f.write("ok")
+        os.remove(t)
+        chk("data root writable", True, root)
+    except OSError as e:
+        chk("data root writable", False, f"{root}: {e}")
+    code_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    chk("data root outside code repository", not os.path.realpath(root).startswith(os.path.realpath(code_dir) + os.sep), root)
+    try:
+        du = shutil.disk_usage(root)
+        chk("free space >= 2 GiB", du.free >= 2 * 1024 ** 3, f"{du.free / 1024 ** 3:.1f} GiB free at data root")
+    except OSError as e:
+        chk("free space", False, str(e))
+    if env.is_42:
+        chk("42 campus hint", True, "home quota is small on 42 machines: consider --data-root on a larger volume "
+                                    "(e.g. goinfre — but goinfre is local to one workstation and may be wiped)")
+    mid, method = machine_id(env, root)
+    chk("machine id", True, f"{mid} ({method})")
+    if env.is_mac:
+        for name, p in (("Safari (TCC)", safari_dir(env)), ("Chrome (TCC)", chromium_roots(env)["Google Chrome"])):
+            if p and os.path.exists(p):
+                try:
+                    os.listdir(p)
+                    chk(f"{name} readable", True, p)
+                except PermissionError:
+                    chk(f"{name} readable", False, "blocked by macOS privacy protection — will be reported, not bypassed")
+    cfgp = os.path.join(root, "config.json")
+    chk("local config", True, cfgp if os.path.exists(cfgp) else "absent (defaults used) — see config.example.json")
+    _p({"collector_version": __version__, "schema_version": SCHEMA_VERSION, "home": env.home, "data_root": root, "checks": checks})
+    return 0 if all(c["ok"] for c in checks if not c["check"].endswith("readable")) else 1
+
+
+# ---------------------------------------------------------------- discover
+def _scan(path: str, limit=200000) -> dict:
+    """Existence / file count / size, without reading file contents and without following symlinks."""
+    if os.path.islink(path):
+        return {"exists": True, "symlink": True}
+    if not os.path.exists(path):
+        return {"exists": False}
+    if os.path.isfile(path):
+        return {"exists": True, "files": 1, "bytes": os.path.getsize(path)}
+    n = b = 0
+    try:
+        for dp, dns, fns in os.walk(path, followlinks=False):
+            for fn in fns:
+                try:
+                    b += os.lstat(os.path.join(dp, fn)).st_size
+                except OSError:
+                    pass
+                n += 1
+                if n >= limit:
+                    return {"exists": True, "files": n, "bytes": b, "truncated_scan": True}
+    except PermissionError as e:
+        return {"exists": True, "error": f"permission denied ({e.__class__.__name__})"}
+    if n == 0:
+        try:
+            os.listdir(path)
+        except PermissionError:
+            return {"exists": True, "error": "permission denied (OS privacy protection?)"}
+    return {"exists": True, "files": n, "bytes": b}
+
+
+def discover_locations(env: Env) -> dict[str, dict[str, str]]:
+    h = env.h
+    loc = {
+        "ai-agents": {"Claude Code transcripts": h(".claude", "projects"), "Claude Code prompt history": h(".claude", "history.jsonl"),
+                      "Codex sessions": h(".codex", "sessions"), "Codex archived sessions": h(".codex", "archived_sessions"),
+                      "Codex prompt history": h(".codex", "history.jsonl"), "Zed agent threads": os.path.join(zed_dir(env), "threads")},
+        "shells": {"zsh (.zsh_history)": h(".zsh_history"), "zsh (.zhistory)": h(".zhistory"), "bash": h(".bash_history"),
+                   "fish": fish_history(env), "zoxide": zoxide_db(env)},
+        "editors": {"Zed": os.path.join(zed_dir(env), "db"), "Neovim state": nvim_state(env), "Vim viminfo": h(".viminfo"),
+                    **{n: p for n, p in vscode_family(env).items()}},
+        "browsers": {**{f"Firefox ({os.path.basename(os.path.dirname(r)) or r})": r for r in firefox_profile_roots(env)},
+                     **chromium_roots(env), **({"Safari": safari_dir(env)} if safari_dir(env) else {})},
+        "documentation": {"Obsidian config": obsidian_config(env)},
+        "development-tools": {"cargo installs": h(".cargo", ".crates2.json"), "npm logs": h(".npm", "_logs")},
+    }
+    loc["ai-agents"].update({f"{k} (detect)": v for k, vs in agent_locations(env).items() for v in vs[:1]})
+    return loc
+
+
+def cmd_discover(args) -> int:
+    env, root = _env_and_root(args)
+    mid, method = machine_id(env, root)
+    res = {"schema_version": SCHEMA_VERSION, "machine_id": mid, "generated_at": iso(now()), "os": env.system,
+           "arch": env.arch, "locations": {}}
+    for cat, items in discover_locations(env).items():
+        res["locations"][cat] = {name: {"path": p, **_scan(p)} for name, p in items.items()}
+    from .adapters.git_repos import discover as git_discover
+    from .core import Ctx
+    out = os.path.join(root, mid)
+    os.makedirs(os.path.join(out, "inventory"), mode=0o700, exist_ok=True)
+    ctx = Ctx(out, "dry-run", mid, env=env, cfg=config_mod.load(root))
+    repos = git_discover(ctx, None)
+    res["git_repositories"] = {"total": len(repos), "vendored_or_third_party_paths": sum(1 for r in repos if r["vendored"]),
+                               "by_kind": {k: sum(1 for r in repos if r["kind"] == k) for k in sorted({r["kind"] for r in repos})},
+                               "paths": [r["rel"] for r in repos if not r["vendored"]]}
+    write_json(os.path.join(out, "inventory", "discovery.json"), res)
+    import shutil as _sh
+    _sh.rmtree(ctx.tmp, ignore_errors=True)
+    if args.json:
+        _p(res)
+    else:
+        print(f"machine {mid}  {env.system}/{env.arch}  home={env.home}")
+        for cat, items in res["locations"].items():
+            print(f"\n[{cat}]")
+            for name, r in items.items():
+                if r.get("exists"):
+                    extra = r.get("error") or (f"{r.get('files', 0)} files, {r.get('bytes', 0) / 1048576:.1f} MiB" if "files" in r else "symlink")
+                    print(f"  + {name:38s} {extra}")
+                elif args.all:
+                    print(f"  - {name:38s} absent")
+        g = res["git_repositories"]
+        print(f"\n[git] {g['total']} repositories ({g['vendored_or_third_party_paths']} vendored/third-party paths)")
+        print(f"\nwritten: {os.path.join(out, 'inventory', 'discovery.json')}")
+    return 0
+
+
+# ----------------------------------------------------------------- collect
+def cmd_collect(args) -> int:
+    env, root = _env_and_root(args)
+    from .runner import run_collect
+    s = run_collect(env, root, dry_run=args.dry_run, skip=set(filter(None, (args.skip or "").split(","))),
+                    only=set(filter(None, (args.only or "").split(","))), quiet=args.quiet)
+    return 0 if s else 1
+
+
+def _data_dir(args) -> str:
+    env, root = _env_and_root(args)
+    mid, _ = machine_id(env, root)
+    out = os.path.join(root, args.machine or mid)
+    if not os.path.isdir(out):
+        print(f"no data directory {out} — run `python3 -m collector collect` first", file=sys.stderr)
+        sys.exit(2)
+    return out
+
+
+def cmd_verify(args) -> int:
+    from .verify import verify_dir
+    r = verify_dir(_data_dir(args))
+    if args.json:
+        _p(r)
+    else:
+        c = r["checksums"]
+        print(f"data dir      : {r['data_dir']}")
+        print(f"checksums     : listed={c.get('listed')} mismatch={len(c.get('mismatch', []))} missing={len(c.get('missing', []))} unlisted={c.get('unlisted_count')}")
+        print(f"manifest      : artefacts={r['manifest'].get('artefacts')} bad={len(r['manifest'].get('mismatch_or_missing', []))}")
+        print(f"permissions   : loose={r['permissions']['count']} dir_mode={r['permissions']['data_dir_mode']}")
+        print(f"schema        : expected={r['schema']['expected']} incompatible={r['schema']['incompatible']}")
+        for k in ("mismatch", "missing"):
+            for x in c.get(k, [])[:20]:
+                print(f"  {k}: {x}")
+        print("RESULT        :", "OK" if r["ok"] else "FAILED")
+    return 0 if r["ok"] else 1
+
+
+def cmd_report(args) -> int:
+    from .report import generate_reports
+    out = _data_dir(args)
+    generate_reports(out, None)
+    from .runner import write_checksums
+    write_checksums(out)
+    print(f"reports regenerated in {os.path.join(out, 'reports')} (checksums updated)")
+    return 0
+
+
+def cmd_export(args) -> int:
+    from .export import build_export
+    env, root = _env_and_root(args)
+    r = build_export(_data_dir(args), config_mod.load(root), include_high_risk=args.include_high_risk,
+                     include_file_inventory=args.include_file_inventory, dest_dir=args.output)
+    _p(r)
+    return 0
+
+
+def cmd_audit_repo(args) -> int:
+    from .audit_repo import audit
+    env, root = _env_and_root(args)
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = audit(repo, env.home, config_mod.load(root), extra=args.marker or [])
+    if args.json:
+        _p(r)
+    else:
+        print(f"repo {r['repo']}: {r['files_scanned']} files scanned, markers: {', '.join(r['markers_checked'])}")
+        print(f"git: {r['git']}" if not r["git"].get("history_findings") else f"git: {r['git']['commits']} commits, "
+              f"{len(r['git']['history_findings'])} findings in history")
+        for f in r["findings"]:
+            print(f"  {f['kind']:34s} {f['file']}:{f['line'] or '-'}")
+        print("RESULT:", "CLEAN" if r["clean"] else "FINDINGS (see above)")
+    return 0 if r["clean"] else 1
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python3 -m collector", description="Learning Engine phase-00 collector")
+    ap.add_argument("--version", action="version", version=f"collector {__version__} (schema {SCHEMA_VERSION})")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--data-root", help="private data root (default $LE_DATA_ROOT or ~/learning-engine-data)")
+    common.add_argument("--home", help=argparse.SUPPRESS)  # tests / fixtures only
+    common.add_argument("--json", action="store_true", help="machine-readable output")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("doctor", parents=[common], help="check environment, permissions, data root").set_defaults(fn=cmd_doctor)
+    d = sub.add_parser("discover", parents=[common], help="locate sources (existence/counts/sizes only)")
+    d.add_argument("--all", action="store_true", help="also list absent locations")
+    d.set_defaults(fn=cmd_discover)
+    c = sub.add_parser("collect", parents=[common], help="collect (or --dry-run) into <data-root>/<machine-id>/")
+    c.add_argument("--dry-run", action="store_true", help="hash/parse/measure everything, copy nothing")
+    c.add_argument("--skip", help="comma list of adapters or groups to skip (ai,git,shells,browsers,editors,devtools,docs,...)")
+    c.add_argument("--only", help="comma list of adapters or groups to run")
+    c.add_argument("--quiet", action="store_true")
+    c.set_defaults(fn=cmd_collect)
+    for name, fn, hlp in (("verify", cmd_verify, "verify checksums, manifest, permissions, schema"),
+                          ("report", cmd_report, "regenerate reports from inventory")):
+        p = sub.add_parser(name, parents=[common], help=hlp)
+        p.add_argument("--machine", help="machine id (default: this machine)")
+        p.set_defaults(fn=fn)
+    e = sub.add_parser("export", parents=[common], help="build a shareable archive (sensitive/unverified data excluded)")
+    e.add_argument("--machine")
+    e.add_argument("--include-high-risk", action="store_true", help="include high-risk raw/ artefacts (after manual review!)")
+    e.add_argument("--include-file-inventory", action="store_true", help="include inventory/files.jsonl (all file paths)")
+    e.add_argument("--output", help="directory for the archive (default <data-dir>/exports)")
+    e.set_defaults(fn=cmd_export)
+    a = sub.add_parser("audit-repo", parents=[common], help="check the code repository for personal data / secrets")
+    a.add_argument("--marker", action="append", help="additional string that must not appear (repeatable)")
+    a.set_defaults(fn=cmd_audit_repo)
+    args = ap.parse_args(argv)
+    from .common import cleanup_subprocess_home, configure_subprocess_home
+    configure_subprocess_home(detect(home=args.home).home if args.home else detect().home)
+    try:
+        return args.fn(args)
+    finally:
+        cleanup_subprocess_home()

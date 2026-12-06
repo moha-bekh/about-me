@@ -1,0 +1,11 @@
+{
+  "schema": "learning-engine/config/1",
+  "identity_emails": ["old-address@example.org", "login@student.42.example"],
+  "identity_names": ["your-git-name"],
+  "identity_probable_patterns": ["(?i)\\byourlogin\\b"],
+  "excluded_paths": ["backups-of-someone-else"],
+  "high_sensitivity_paths": ["admin/contracts", "mail-archive"],
+  "export_approved_sources": [],
+  "extra_technical_domains": {"some-niche-tool.example": "performance"},
+  "doc_copy_max_bytes": 2097152
+}

@@ -1,0 +1,13 @@
+# Code repository: never commit collected data, local config or exports.
+__pycache__/
+*.pyc
+.venv/
+learning-engine-data/
+config.json
+*.tar.gz
+*.jsonl
+*.sqlite
+*.db
+*.sha256
+exports/
+.DS_Store

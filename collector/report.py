@@ -245,7 +245,9 @@ def generate_reports(out: str, run_meta=None):
     for s in srcs:
         if s.get("completeness") and s["status"] in ("collected", "inventoried") and s.get("completeness") not in ("snapshot", "listing"):
             Q.append(f"- **{s['key']}** — complétude : {s['completeness']}. {s.get('notes') or ''}")
-    Q += ["- Navigateurs **Chrome** et **Safari** : historiques non lus (protection TCC macOS) → trou de couverture web.",
+    blocked_web = sorted({s["application"] for s in srcs if s["category"] == "browsers" and s["status"] == "inaccessible"})
+    Q += [*([f"- Navigateurs **{'** et **'.join(blocked_web)}** : historiques non lus (protection de l'OS, ex. TCC macOS) "
+             "→ trou de couverture web."] if blocked_web else []),
           *[f"- **{s['key']}** : {s['metrics']['commands']} commandes, {s['metrics']['with_timestamp']} horodatées. {s.get('notes') or ''}" for s in shell_srcs],
           "- **Claude Code** supprime par défaut les transcripts de plus de 30 jours (`cleanupPeriodDays`) : l'absence de sessions anciennes n'implique pas une absence d'usage.",
           f"- **Première activité par famille** : {first_by_cat_txt}. Toute période antérieure non couverte doit provenir d'autres "
@@ -323,7 +325,8 @@ def generate_reports(out: str, run_meta=None):
          "4. **Exports de comptes** (hors périmètre de cette phase) : données claude.ai / ChatGPT, Google Takeout, intra 42 (projets, logtime).", "",
          "## Sources bloquées\n",
          *([f"- **{s['application']}** : inaccessible — {s.get('notes')}" for s in srcs if s['status'] == 'inaccessible'] or ["- Aucune source bloquée."]),
-         "", "Sur macOS, les sources protégées par TCC peuvent être incluses en accordant temporairement « Accès complet au disque » au terminal, puis en relançant `collect`. Décision qui vous appartient.", "",
+         *(["", "Sur macOS, les sources protégées par TCC peuvent être incluses en accordant temporairement « Accès complet au disque » au terminal, puis en relançant `collect`. Décision qui vous appartient."]
+           if any(s["status"] == "inaccessible" for s in srcs) else []), "",
          "## Améliorer la qualité future des traces\n",
          "- zsh : activer `setopt EXTENDED_HISTORY` et augmenter `SAVEHIST`/`HISTSIZE` (ex. 100000) pour obtenir des commandes horodatées et non tronquées.",
          "- Claude Code : définir `cleanupPeriodDays` élevé dans `~/.claude/settings.json` pour conserver les transcripts.",

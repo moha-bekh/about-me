@@ -201,6 +201,12 @@ class EndToEnd(unittest.TestCase):
         self.assertTrue(self.load("inventory/repositories.json")["repositories"])
         self.assertTrue(verify_dir(self.out)["ok"])
 
+    def test_11c_reports_mention_tcc_only_when_a_source_is_blocked(self):
+        # Linux fixture: nothing is OS-protected, so no macOS TCC claim in the reports
+        for rep in ("DATA_QUALITY.md", "NEXT_STEPS.md"):
+            with open(os.path.join(self.out, "reports", rep)) as f:
+                self.assertNotIn("TCC", f.read(), rep)
+
     def test_12_dry_run_copies_nothing(self):
         s = run_collect(self.env, self.data_root, dry_run=True, quiet=True)
         self.assertEqual(s["artefacts_written_this_run"], 0)

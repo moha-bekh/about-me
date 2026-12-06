@@ -226,5 +226,32 @@ class AbsentSources(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+class FirefoxXdgProfile(unittest.TestCase):
+    def test_xdg_only_profile_is_collected(self):
+        from tests.helpers import make_places
+        home = tempfile.mkdtemp(prefix="le-ffxdg-")
+        root = tempfile.mkdtemp(prefix="le-data-")
+        saved = os.environ.get("LE_MACHINE_ID")
+        os.environ["LE_MACHINE_ID"] = "m-ffxdg0000000000000000"
+        try:
+            prof = os.path.join(home, ".config", "mozilla", "firefox", "wxyz.default-release")
+            os.makedirs(prof)
+            make_places(os.path.join(prof, "places.sqlite"))
+            s = run_collect(platform_env.detect(home=home, system="Linux"), root, dry_run=False,
+                            only={"firefox"}, quiet=True)
+            with open(os.path.join(s["data_dir"], "inventory", "sources.json")) as f:
+                src = {x["key"]: x for x in json.load(f)["sources"]}
+            self.assertEqual(src["browser/firefox/wxyz.default-release"]["status"], "collected")
+            self.assertNotIn("browser/firefox", src)  # not reported as not_found
+            self.assertTrue(verify_dir(s["data_dir"])["ok"])
+        finally:
+            if saved is None:
+                os.environ.pop("LE_MACHINE_ID", None)
+            else:
+                os.environ["LE_MACHINE_ID"] = saved
+            shutil.rmtree(home, ignore_errors=True)
+            shutil.rmtree(root, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

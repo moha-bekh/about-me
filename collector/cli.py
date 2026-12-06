@@ -106,6 +106,12 @@ def _scan(path: str, limit=200000) -> dict:
     return {"exists": True, "files": n, "bytes": b}
 
 
+def _home_rel(env: Env, path: str) -> str:
+    """Unique, user-name-free label for a location: ~/relative/path when under home."""
+    rel = os.path.relpath(path, env.home)
+    return path if rel.startswith("..") else "~/" + rel
+
+
 def discover_locations(env: Env) -> dict[str, dict[str, str]]:
     h = env.h
     loc = {
@@ -116,7 +122,7 @@ def discover_locations(env: Env) -> dict[str, dict[str, str]]:
                    "fish": fish_history(env), "zoxide": zoxide_db(env)},
         "editors": {"Zed": os.path.join(zed_dir(env), "db"), "Neovim state": nvim_state(env), "Vim viminfo": h(".viminfo"),
                     **{n: p for n, p in vscode_family(env).items()}},
-        "browsers": {**{f"Firefox ({os.path.basename(os.path.dirname(r)) or r})": r for r in firefox_profile_roots(env)},
+        "browsers": {**{f"Firefox ({_home_rel(env, r)})": r for r in firefox_profile_roots(env)},
                      **chromium_roots(env), **({"Safari": safari_dir(env)} if safari_dir(env) else {})},
         "documentation": {"Obsidian config": obsidian_config(env)},
         "development-tools": {"cargo installs": h(".cargo", ".crates2.json"), "npm logs": h(".npm", "_logs")},

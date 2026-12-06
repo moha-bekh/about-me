@@ -93,7 +93,9 @@ def zed_dir(env: Env) -> str:
 def firefox_profile_roots(env: Env) -> list[str]:
     if env.is_mac:
         return [env.h("Library", "Application Support", "Firefox", "Profiles")]
-    return [env.h(".mozilla", "firefox"), env.h("snap", "firefox", "common", ".mozilla", "firefox"),
+    # Firefox >= 147 creates new Linux profiles under $XDG_CONFIG_HOME/mozilla/firefox; older ones stay in ~/.mozilla.
+    return [os.path.join(env.config_home, "mozilla", "firefox"), env.h(".mozilla", "firefox"),
+            env.h("snap", "firefox", "common", ".mozilla", "firefox"),
             env.h(".var", "app", "org.mozilla.firefox", ".mozilla", "firefox"),
             env.h(".librewolf"), env.h(".zen")]
 

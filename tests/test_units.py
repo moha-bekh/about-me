@@ -170,6 +170,18 @@ class TestPlatform(unittest.TestCase):
         self.assertTrue(platform_env.chromium_roots(env)["Google Chrome"].endswith(".config/google-chrome"))
         self.assertIsNone(platform_env.safari_dir(env))
 
+    def test_firefox_xdg_profile_root_and_discover_labels(self):
+        # Firefox >= 147 puts new Linux profiles under ~/.config/mozilla/firefox (XDG)
+        from collector.cli import discover_locations
+        env = platform_env.detect(home="/tmp/fakehome", system="Linux")
+        home = os.path.realpath("/tmp/fakehome")
+        self.assertIn(home + "/.config/mozilla/firefox", platform_env.firefox_profile_roots(env))
+        browsers_loc = discover_locations(env)["browsers"]
+        ff = {k: v for k, v in browsers_loc.items() if k.startswith("Firefox")}
+        self.assertEqual(sorted(ff.values()), sorted(platform_env.firefox_profile_roots(env)))  # no label collision
+        self.assertIn("Firefox (~/.config/mozilla/firefox)", ff)
+        self.assertFalse(any("fakehome" in k for k in ff))  # labels never carry the user/home name
+
     def test_macos_paths(self):
         env = platform_env.detect(home="/tmp/fakehome", system="Darwin")
         self.assertTrue(platform_env.zed_dir(env).endswith("Library/Application Support/Zed"))

@@ -22,6 +22,7 @@ import io
 import json
 import os
 import re
+import unicodedata
 import urllib.parse
 import zipfile
 
@@ -216,10 +217,20 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
         manifest.append({"path": rel, "sha256": sha, "size": len(data), "transformation": transformation,
                          "privacy_scope": scope, "privacy_risk": risk, "write_status": st, "collected_at": iso(now())})
 
-    for zp in zips:
+    # every run re-parses the account's previously preserved archives too, so outputs and the report always
+    # reflect the whole account (same archive given twice = processed once, by content hash)
+    native_dir = os.path.join(base, "restricted", "native")
+    all_zips, seen_sha = [], set()
+    for zp in list(zips) + (sorted(os.path.join(native_dir, f) for f in os.listdir(native_dir) if f.endswith(".zip"))
+                            if os.path.isdir(native_dir) else []):
+        h = sha256_file(zp)
+        if h not in seen_sha:
+            seen_sha.add(h)
+            all_zips.append(zp)
+    for zp in all_zips:
         zsha = sha256_file(zp)
         inv = {"archive": os.path.basename(zp), "sha256": zsha, "size": os.path.getsize(zp), "members": [], "products": {}}
-        if not dry_run:
+        if not dry_run and os.path.dirname(os.path.realpath(zp)) != os.path.realpath(native_dir):
             dest = os.path.join(base, "restricted", "native", os.path.basename(zp))
             st, sha = place_copy(zp, dest, zsha)
             manifest.append({"path": os.path.relpath(dest, base), "sha256": sha, "size": os.path.getsize(dest),
@@ -273,7 +284,7 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
 
     # ------------------------------------------------------------------ YouTube
     summary = {"schema_version": SCHEMA_VERSION, "collector_version": __version__, "source": "google-takeout",
-               "account_id": aid, "imported_at": iso(now()), "dry_run": dry_run, "archives": len(zips), "warnings": sorted(set(warnings))}
+               "account_id": aid, "imported_at": iso(now()), "dry_run": dry_run, "archives": len(all_zips), "new_archives": len(zips), "warnings": sorted(set(warnings))}
 
     def act_of(recs):
         a = Activity()
@@ -330,7 +341,7 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
         tech = user if is_ai else [r for r in user if is_technical(r.get("title"), r.get("subtitle"))]
         ma[prod] = {"records": len(recs), "user": len(user), "technical_or_ai": len(tech), "activity": act_of(user),
                     "ai_assistant_product": is_ai}
-        slug = re.sub(r"[^a-z0-9]+", "-", prod.lower()).strip("-")
+        slug = re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", prod).encode("ascii", "ignore").decode().lower()).strip("-")
         put(f"restricted/parsed/my_activity/{slug}.all.jsonl", jsonl_bytes(recs), f"normalised My Activity ({prod})", "restricted", "high")
         put(f"raw/my_activity/{slug}.{'prompts' if is_ai else 'technical'}.jsonl", jsonl_bytes(redact_obj(tech, red)),
             "AI assistant prompts (secret-redacted)" if is_ai else "technical items only (heuristic)", "exportable",

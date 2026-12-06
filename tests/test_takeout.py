@@ -83,6 +83,19 @@ class TakeoutTests(unittest.TestCase):
         m = json.load(open(os.path.join(base, "manifest.json")))
         self.assertTrue(all(a["write_status"] == "unchanged" for a in m["artefacts"]))
 
+    def test_second_archive_keeps_whole_account_view(self):
+        import_takeout([self.zip], self.root, "someone@example.org")
+        z2 = os.path.join(self.tmp, "takeout-second.zip")
+        with zipfile.ZipFile(z2, "w") as z:
+            z.writestr("Takeout/Mon activité/Recherche/MonActivité.json",
+                       json.dumps([{"header": "Recherche", "title": "Vous avez recherché rust borrow checker",
+                                    "time": "2024-05-01T08:00:00Z"}]))
+        s = import_takeout([z2], self.root, "someone@example.org")
+        self.assertEqual(s["archives"], 2)
+        self.assertEqual(s["youtube"]["watch_user"], 2)          # earlier archive still counted
+        self.assertIn("Recherche", s["my_activity"])
+        self.assertTrue(os.path.exists(os.path.join(s["data_dir"], "raw", "my_activity", "recherche.technical.jsonl")))
+
 
 if __name__ == "__main__":
     unittest.main()

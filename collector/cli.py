@@ -285,6 +285,34 @@ def cmd_import_backup(args) -> int:
     return 0 if r else 1
 
 
+def cmd_import_chatgpt(args) -> int:
+    from .imports.chatgpt import import_chatgpt
+    env, root = _env_and_root(args)
+    zips = [os.path.realpath(z) for z in args.zips]
+    missing = [z for z in zips if not os.path.isfile(z)]
+    if missing:
+        print("missing archive(s): " + ", ".join(missing), file=sys.stderr)
+        return 2
+    s = import_chatgpt(zips, root, args.account, dry_run=args.dry_run)
+    if args.json:
+        _p(s)
+        return 0
+    a = s["user_activity"]
+    print(f"account {s['account_id']} — chatgpt{' (dry-run, nothing written)' if args.dry_run else ''}")
+    print(f"  conversations: {s['conversations']} ; user messages: {s['user_messages']} ; assistant: {s['assistant_messages']} "
+          f"(reasoning {s['reasoning_messages']}) ; period {a['first_activity']} -> {a['last_activity']} ({a['distinct_active_days']} days)")
+    print(f"  web search msgs: {s['messages_with_web_search']} ; code blocks: {s['code_blocks']} ; images: {s['images']} ; "
+          f"library files: {s['library_files']} ; shared: {s['shared_conversations']}")
+    print(f"  models: {s['models']}")
+    for w in s["warnings"]:
+        print(f"  WARNING: {w}")
+    if s["redactions"]:
+        print(f"  redactions: {s['redactions']}")
+    if not args.dry_run:
+        print(f"  data: {s['data_dir']} (report: reports/IMPORT_REPORT.md)")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m collector", description="Learning Engine phase-00 collector")
     ap.add_argument("--version", action="version", version=f"collector {__version__} (schema {SCHEMA_VERSION})")
@@ -333,6 +361,11 @@ def main(argv=None) -> int:
     b.add_argument("--dry-run", action="store_true")
     b.add_argument("--quiet", action="store_true")
     b.set_defaults(fn=cmd_import_backup)
+    g = sub.add_parser("import-chatgpt", parents=[common], help="import a ChatGPT data export zip for one account")
+    g.add_argument("zips", nargs="+", help="ChatGPT export zip(s) (read only, never extracted to disk)")
+    g.add_argument("--account", required=True, help="account address (stored locally only; hashed into the account id)")
+    g.add_argument("--dry-run", action="store_true")
+    g.set_defaults(fn=cmd_import_chatgpt)
     args = ap.parse_args(argv)
     from .common import cleanup_subprocess_home, configure_subprocess_home
     configure_subprocess_home(detect(home=args.home).home if args.home else detect().home)

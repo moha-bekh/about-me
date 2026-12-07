@@ -70,3 +70,16 @@ python3 -m collector verify --dir ~/learning-engine-data/imports/backups/<name>
 - Documents: inventory; text documents ≤ 2 MiB copied byte-exact to `restricted/documentation/` (never `raw/`);
   `--high-sensitivity` paths are metadata-only, `--exclude` paths are never read.
 - Filesystem dates of a copied backup are copy dates: only dates inside the data (commits, reflogs) count as activity.
+
+## import-chatgpt — ChatGPT data export (per account)
+
+```sh
+python3 -m collector import-chatgpt ~/Downloads/<dir>/<export>.zip --account <address> [--dry-run]
+python3 -m collector verify --dir ~/learning-engine-data/imports/chatgpt/<account-id>
+```
+
+- Zip read in place, copied byte-exact to `restricted/native/` (attachments never extracted).
+- `raw/chatgpt/`: per-conversation metrics (no text), user prompts (secret-redacted, high risk, never exported by
+  default), daily counts. Assistant answers, reasoning summaries and abandoned branches: `restricted/parsed/` only.
+- `user.json` / `user_settings.json` (e-mail, birth date) are never parsed.
+- Counts use the displayed branch of each conversation (`current_node` path).

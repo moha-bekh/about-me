@@ -17,6 +17,7 @@ from __future__ import annotations
 import collections
 import datetime as dt
 import json
+import re
 import zipfile
 
 from .. import SCHEMA_VERSION, __version__
@@ -116,10 +117,16 @@ def import_chatgpt(zips: list[str], data_root: str, account: str, dry_run: bool 
             inv.append({"archive": zp.rsplit("/", 1)[-1], "members": len(names),
                         "attachments": sum(1 for n in names if n.endswith(".dat")),
                         "attachments_bytes": sum(i.file_size for i in z.infolist() if i.filename.endswith(".dat"))})
-            if "conversations.json" not in names:
-                warnings.append(f"{zp.rsplit('/', 1)[-1]}: no conversations.json (not a ChatGPT export?)")
+            conv_files = sorted(n for n in names if re.fullmatch(r"conversations(-\d+)?\.json", n))
+            if not conv_files:
+                warnings.append(f"{zp.rsplit('/', 1)[-1]}: no conversations*.json (not a ChatGPT export?)")
                 continue
-            cr, mr = parse_conversations(z.read("conversations.json"))
+            inv[-1]["conversation_files"] = len(conv_files)
+            cr, mr = [], []
+            for cf in conv_files:  # large exports are split into conversations-000.json, -001, …
+                a, b = parse_conversations(z.read(cf))
+                cr += a
+                mr += b
             for r in cr:  # newer export of the same conversation wins
                 old = convs.get(r["conversation_id"])
                 if not old or (r["updated"] or "") >= (old["updated"] or ""):

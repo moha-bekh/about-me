@@ -37,6 +37,21 @@ def _export(path):
 
 
 class ChatGPTTests(unittest.TestCase):
+    def test_split_conversation_files(self):
+        tmp = tempfile.mkdtemp()
+        zp = os.path.join(tmp, "split.zip")
+        _export(zp)
+        with zipfile.ZipFile(zp) as z:
+            conv = json.loads(z.read("conversations.json"))
+        c2 = dict(conv[0], conversation_id="c2", id="c2")
+        zp2 = os.path.join(tmp, "split2.zip")
+        with zipfile.ZipFile(zp2, "w") as z:
+            z.writestr("conversations-000.json", json.dumps(conv))
+            z.writestr("conversations-001.json", json.dumps([c2]))
+        s = import_chatgpt([zp2], os.path.join(tmp, "d"), "x@example.org")
+        self.assertEqual(s["conversations"], 2)
+        self.assertEqual(s["warnings"], [])
+
     def test_import(self):
         tmp = tempfile.mkdtemp()
         zp = os.path.join(tmp, "export.zip")

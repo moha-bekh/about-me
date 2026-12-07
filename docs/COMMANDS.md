@@ -83,3 +83,17 @@ python3 -m collector verify --dir ~/learning-engine-data/imports/chatgpt/<accoun
   default), daily counts. Assistant answers, reasoning summaries and abandoned branches: `restricted/parsed/` only.
 - `user.json` / `user_settings.json` (e-mail, birth date) are never parsed.
 - Counts use the displayed branch of each conversation (`current_node` path).
+
+## import-42-attendance — 42 campus presence (badge)
+
+Save the dashboard API response in the browser (logged in) — copy the *response* only, never headers/HAR (cookies):
+`https://dash.42paris.fr/api/v1/attendance/attendance/me?start=<ISO>&end=<ISO>&includeEntries=true`
+
+```sh
+python3 -m collector import-42-attendance ~/Downloads/<dir>/me.json [dashboard.xlsx] --login <42-login>
+```
+
+- Measures badge presence on campus (building access control): not cluster logtime, not work time.
+- Hours per day are recomputed from sessions (exact duplicates removed, overlaps merged, cut at local midnight)
+  and checked against the API's daily totals. ISO durations in months/years are never converted (ambiguous).
+- Output: `<data-root>/imports/42-attendance/<account-id>/raw/42/{sessions,daily,monthly}.jsonl`.

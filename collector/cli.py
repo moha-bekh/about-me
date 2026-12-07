@@ -313,6 +313,29 @@ def cmd_import_chatgpt(args) -> int:
     return 0
 
 
+def cmd_import_42(args) -> int:
+    from .imports.school42 import import_42_attendance
+    env, root = _env_and_root(args)
+    files = [os.path.realpath(f) for f in args.files]
+    missing = [f for f in files if not os.path.isfile(f)]
+    if missing:
+        print("missing file(s): " + ", ".join(missing), file=sys.stderr)
+        return 2
+    s = import_42_attendance(files, root, args.login, dry_run=args.dry_run)
+    if args.json:
+        _p(s)
+        return 0
+    print(f"42 attendance {s['account_id']}{' (dry-run, nothing written)' if args.dry_run else ''} — {s['measures']}")
+    print(f"  sessions: {s['sessions']} (invalid {s['sessions_invalid']}) {s['first_session']} -> {s['last_session']}")
+    print(f"  days with presence: {s['days_with_presence']} ; hours: {s['hours_total_from_sessions']} ; per year: {s['hours_per_year']}")
+    print(f"  check vs API daily totals: {s['days_compared_with_api']} days compared, {s['days_mismatching_api']} mismatches")
+    for w in s["warnings"]:
+        print(f"  WARNING: {w}")
+    if not args.dry_run:
+        print(f"  data: {s['data_dir']} (report: reports/IMPORT_REPORT.md)")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m collector", description="Learning Engine phase-00 collector")
     ap.add_argument("--version", action="version", version=f"collector {__version__} (schema {SCHEMA_VERSION})")
@@ -366,6 +389,11 @@ def main(argv=None) -> int:
     g.add_argument("--account", required=True, help="account address (stored locally only; hashed into the account id)")
     g.add_argument("--dry-run", action="store_true")
     g.set_defaults(fn=cmd_import_chatgpt)
+    q = sub.add_parser("import-42-attendance", parents=[common], help="import 42 campus attendance (dashboard API JSON / xlsx)")
+    q.add_argument("files", nargs="+", help="saved API response(s) (.json) and/or dashboard export (.xlsx)")
+    q.add_argument("--login", required=True, help="42 login (stored locally only; hashed into the account id)")
+    q.add_argument("--dry-run", action="store_true")
+    q.set_defaults(fn=cmd_import_42)
     args = ap.parse_args(argv)
     from .common import cleanup_subprocess_home, configure_subprocess_home
     configure_subprocess_home(detect(home=args.home).home if args.home else detect().home)

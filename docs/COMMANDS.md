@@ -150,7 +150,8 @@ python3 -m collector profile
 - Aggregates only (counts per month / weekday / hour, per project and language, model, tool, channel and
   documentation-domain names, merged public PRs). Never prompts, messages, URLs, page titles, commit subjects or paths.
 - Projects under `high_sensitivity_paths` are never shown. Optional `profile` key in config.json:
-  `{"name", "handle", "headline", "location", "links", "hidden_projects": [...], "rename_projects": {"old": "new"}}`.
+  `{"name", "handle", "headline", "location", "links", "hidden_projects": [...], "rename_projects": {"old": "new"},
+  "hide_terms": ["word"]}` (hide_terms: case-insensitive; any project or merged PR whose name, repo or title contains one is dropped).
 - Also: time invested (42 presence hours; technical-video hours *estimated* from gaps between views, as a range,
   since Takeout has no durations) and a knowledge map: ~40 notions matched in what was watched, searched, read and
   asked (learned) and in commits and coding-agent prompts (practised) — counts, first months and projects only.

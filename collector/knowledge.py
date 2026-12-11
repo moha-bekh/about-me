@@ -6,6 +6,7 @@ Texts are only matched locally against a fixed list of notions; outputs are coun
 from __future__ import annotations
 
 import collections
+import math
 import datetime as dt
 import glob
 import json
@@ -96,31 +97,44 @@ def _t(v):
     return norm_ts(v)
 
 
+LABEL_EN = {"cpp": "C++", "typescript": "TypeScript / JS", "asm": "Assembly", "kernel": "Linux kernel", "syscalls": "System calls",
+            "tracing": "Tracing and observability", "perf": "Performance and benchmarking", "memory": "Memory", "sched": "Scheduling",
+            "concurrency": "Concurrency", "network": "Networking", "storage": "Files and storage", "virt": "Virtualization",
+            "containers": "Containers", "osdev": "OS from scratch", "cpu": "CPU and micro-architecture", "embedded": "Embedded",
+            "compilers": "Compilers", "db": "Databases", "distributed": "Distributed systems", "frontend": "Web interfaces",
+            "backend": "APIs and backend", "security": "Security", "infra": "Infra and CI/CD", "distros": "Distributions and packages",
+            "shell": "Shell and terminal", "llm": "LLMs and AI agents", "ml": "Machine learning", "algo": "Algorithms",
+            "math": "Mathematics", "design": "Interface design", "product": "Product and business"}
+LANGUAGE_IDS = {"rust", "c", "cpp", "go", "python", "typescript", "zig"}   # tools; kept out of the links of the map
+GROUP_EN = {"Données": "Data", "Fondamentaux": "Foundations", "IA": "AI", "Infrastructure": "Infrastructure", "Langages": "Languages",
+            "Matériel": "Hardware", "Outils": "Tools", "Performance": "Performance", "Produit": "Product", "Systèmes": "Systems",
+            "Sécurité": "Security", "Web": "Web"}
+
+
 class Map:
+    """Everything is counted in distinct DAYS, not items: a burst of 80 commits (or 80 agent prompts) on one day
+    weighs as much as one day of reading. Volume of output says little about knowledge; returning to a notion does."""
+
     def __init__(self):
-        self.count = collections.defaultdict(collections.Counter)      # notion -> source -> n
-        self.months = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))  # notion -> kind -> month
-        self.first = collections.defaultdict(dict)                      # notion -> kind -> month
-        self.projects = collections.defaultdict(collections.Counter)    # notion -> project -> commits
-        self.edges = collections.Counter()
+        self.days = collections.defaultdict(lambda: collections.defaultdict(set))     # notion -> source -> {day}
+        self.kdays = collections.defaultdict(lambda: collections.defaultdict(set))    # notion -> learn|practice -> {day}
+        self.proj = collections.defaultdict(lambda: collections.defaultdict(set))     # notion -> project -> {day}
+        self.edge_days = collections.defaultdict(set)                                  # (a, b) -> {day}
 
     def add(self, notions, source, when, project=None):
-        if not notions:
+        if not notions or not when:
             return
         kind = "learn" if source in LEARN_SOURCES else "practice"
-        m = when.strftime("%Y-%m") if when else None
+        day = when.strftime("%Y-%m-%d")
         for n in notions:
-            self.count[n][source] += 1
-            if m:
-                self.months[n][kind][m] += 1
-                if m < self.first[n].get(kind, "9999"):
-                    self.first[n][kind] = m
+            self.days[n][source].add(day)
+            self.kdays[n][kind].add(day)
             if project:
-                self.projects[n][project] += 1
+                self.proj[n][project].add(day)
         ns = sorted(notions)
         for i in range(len(ns)):
             for j in range(i + 1, len(ns)):
-                self.edges[(ns[i], ns[j])] += 1
+                self.edge_days[(ns[i], ns[j])].add(day)
 
 
 def build_knowledge(data_root: str, machines: list, project_of_repo: dict, hidden_repo_ids: set) -> dict:
@@ -166,40 +180,47 @@ def build_knowledge(data_root: str, machines: list, project_of_repo: dict, hidde
         for r in _jsonl(os.path.join(idir, "raw", "claude-code", "user_prompts.jsonl")):
             km.add(match(r.get("text") or ""), "agent_prompts", _t(r.get("time")))
 
-    tot_l = sum(km.count[n][s] for n in km.count for s in LEARN_SOURCES) or 1
-    tot_p = sum(km.count[n][s] for n in km.count for s in PRACTICE_SOURCES) or 1
-    nodes = []
     meta = {nid: (label, group) for nid, label, group, _, _ in NOTIONS}
+    tot_l = sum(len(km.kdays[n]["learn"]) for n in km.kdays) or 1
+    tot_p = sum(len(km.kdays[n]["practice"]) for n in km.kdays) or 1
+    nodes = []
     for nid, (label, group) in meta.items():
-        c = km.count.get(nid, collections.Counter())
-        learn = sum(c[s] for s in LEARN_SOURCES)
-        practice = sum(c[s] for s in PRACTICE_SOURCES)
-        if learn + practice == 0:
+        ld, pd = km.kdays[nid]["learn"], km.kdays[nid]["practice"]
+        if not ld and not pd:
             continue
-        ls, ps = learn / tot_l, practice / tot_p
-        fl, fp = km.first[nid].get("learn"), km.first[nid].get("practice")
-        delay = None
-        if fl and fp:
-            delay = (int(fp[:4]) - int(fl[:4])) * 12 + int(fp[5:]) - int(fl[5:])
-        nodes.append({"id": nid, "label": label, "group": group, "learn": learn, "practice": practice,
+        ls, ps = len(ld) / tot_l, len(pd) / tot_p
+        fl, fp = (min(ld)[:7] if ld else None), (min(pd)[:7] if pd else None)
+        delay = (int(fp[:4]) - int(fl[:4])) * 12 + int(fp[5:]) - int(fl[5:]) if fl and fp else None
+        months = lambda ds: dict(sorted(collections.Counter(d[:7] for d in ds).items()))
+        nodes.append({"id": nid, "label": label, "label_en": LABEL_EN.get(nid, label), "group": group,
+                      "group_en": GROUP_EN.get(group, group), "is_language": nid in LANGUAGE_IDS,
+                      "learn_days": len(ld), "practice_days": len(pd), "active_days": len(ld | pd),
                       "learn_share": round(ls, 4), "practice_share": round(ps, 4),
                       "balance": round(ps / (ls + ps), 3) if ls + ps else 0.5,
-                      "sources": {s: c[s] for s in LEARN_SOURCES + PRACTICE_SOURCES if c[s]},
+                      "sources": {s: len(km.days[nid][s]) for s in LEARN_SOURCES + PRACTICE_SOURCES if km.days[nid][s]},
                       "first_learned": fl, "first_practiced": fp, "months_learn_to_practice": delay,
-                      "projects": [{"name": k, "commits": v} for k, v in km.projects[nid].most_common(5)],
-                      "learn_months": dict(sorted(km.months[nid]["learn"].items())),
-                      "practice_months": dict(sorted(km.months[nid]["practice"].items()))})
+                      "projects": [{"name": p, "days": len(d)} for p, d in
+                                   sorted(km.proj[nid].items(), key=lambda kv: -len(kv[1]))[:5]],
+                      "learn_months": months(ld), "practice_months": months(pd)})
     nodes.sort(key=lambda x: -(x["learn_share"] + x["practice_share"]))
-    keep = {x["id"] for x in nodes}
-    edges = [{"a": a, "b": b, "weight": w} for (a, b), w in km.edges.most_common() if a in keep and b in keep and w >= 3][:90]
+    concept = {x["id"]: x["active_days"] for x in nodes if not x["is_language"]}
+    edges = []
+    for (a, b), ds in km.edge_days.items():
+        if a in concept and b in concept and len(ds) >= 3:
+            # association, not raw co-occurrence: a notion present everywhere does not become the hub of the map
+            edges.append({"a": a, "b": b, "days": len(ds), "weight": round(len(ds) / math.sqrt(concept[a] * concept[b]), 4)})
+    edges.sort(key=lambda e: -e["weight"])
+    edges = edges[:80]
     return {"nodes": nodes, "edges": edges,
             "definitions": {
+                "unit": "distinct days: a notion counts once per day and per source, however many items mention it",
                 "learn": "titles of YouTube videos watched, YouTube searches, documentation pages visited (title + domain), "
                          "questions to web assistants — matched against a fixed list of notions",
                 "practice": "commits (subject line + file types) and prompts given to coding agents (Claude Code)",
                 "balance": "practice share / (learn share + practice share), each share relative to all learn or practice "
-                           "signals: 0 = only learned, 1 = only practised",
-                "edges": "two notions appearing in the same video title, search, page, question, commit or prompt (>= 3 times)"}}
+                           "days: 0 = only learned, 1 = only practised",
+                "edges": "notions met on the same day in the same item, >= 3 days, weighted by days / sqrt(days_a * days_b); "
+                         "languages are kept out of the links"}}
 
 
 # ------------------------------------------------------------------ time invested

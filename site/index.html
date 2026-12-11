@@ -5,84 +5,80 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>about-me</title>
 <meta name="robots" content="noindex">
+<script>
+  /* before first paint: saved choices, else the system preference / browser language */
+  (function () {
+    var d = document.documentElement, t = null, l = null;
+    try { t = localStorage.getItem("theme"); l = localStorage.getItem("lang"); } catch (e) {}
+    d.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    d.lang = l || ((navigator.language || "fr").slice(0, 2) === "fr" ? "fr" : "en");
+  })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:ital,wght@0,400..900;1,400..900&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<a class="skip" href="#main">Aller au contenu</a>
-<div class="draft" role="note">Brouillon local : données réelles, page non publiée. Les noms de projets restent à valider avant toute mise en ligne.</div>
+<a class="skip" href="#main" data-i18n="skip"></a>
+<div class="draft" role="note" data-i18n="draft"></div>
 <header class="top">
   <a class="who" href="#main" id="who"></a>
-  <nav aria-label="Sections">
-    <a href="#trace">Trace</a><a href="#heures">Heures</a><a href="#connaissances">Connaissances</a><a href="#rythme">Rythme</a><a href="#projets">Projets</a><a href="#outils">Outils</a><a href="#open-source">Open source</a>
+  <nav data-i18n-label="nav">
+    <a href="#moi" data-i18n="navMe"></a><a href="#heures" data-i18n="navHours"></a><a href="#connaissances" data-i18n="navKnow"></a><a href="#projets" data-i18n="navProjects"></a><a href="#outils" data-i18n="navTools"></a><a href="#open-source" data-i18n="navOS"></a>
   </nav>
+  <div class="prefs">
+    <button type="button" id="lang-btn"></button>
+    <button type="button" id="theme-btn" aria-pressed="false"></button>
+  </div>
   <div class="playhead" aria-hidden="true"><span></span></div>
 </header>
 
 <main id="main">
-  <section class="hero" id="trace" aria-labelledby="name">
+  <section class="hero" id="moi" aria-labelledby="name">
     <h1 id="name"></h1>
     <p class="lede" id="lede"></p>
-    <figure class="trace" aria-labelledby="trace-cap">
-      <div class="trace-head">
-        <figcaption id="trace-cap">Activité mois par mois, <span id="trace-range"></span></figcaption>
-        <p class="readout" id="readout" aria-live="polite"></p>
-      </div>
-      <div class="trace-body" id="trace-body" tabindex="0" role="group" aria-label="Trace d'activité. Flèches gauche et droite pour parcourir les mois." aria-describedby="trace-help">
-      </div>
-      <p class="help" id="trace-help">Survolez ou parcourez la trace au clavier (← →) pour lire chaque mois. Sur mobile, faites-la glisser.</p>
-      <details class="table-fallback"><summary>Voir les valeurs en tableau</summary><div id="trace-table"></div></details>
-    </figure>
   </section>
 
   <section id="heures" class="chapter" aria-labelledby="heures-h">
     <div class="chapter-head">
-      <h2 id="heures-h">Heures investies</h2>
+      <h2 id="heures-h" data-i18n="hoursH"></h2>
       <p id="heures-sum"></p>
     </div>
     <dl class="ledger" id="ledger"></dl>
     <figure class="hours" aria-labelledby="hours-cap">
-      <figcaption id="hours-cap">Heures par mois</figcaption>
-      <div class="hours-legend" aria-hidden="true"><span><i class="sw-school"></i>École 42 (présence)</span><span><i class="sw-video"></i>Vidéos techniques (estimation centrale)</span></div>
+      <figcaption id="hours-cap" data-i18n="hoursCap"></figcaption>
+      <div class="hours-legend" aria-hidden="true"><span><i class="sw-school"></i><b data-i18n="lgSchool"></b></span><span><i class="sw-video"></i><b data-i18n="lgVideo"></b></span></div>
       <div id="hours-chart"></div>
-      <details class="table-fallback"><summary>Voir les valeurs en tableau</summary><div id="hours-table"></div></details>
+      <details class="table-fallback"><summary data-i18n="asTable"></summary><div id="hours-table"></div></details>
     </figure>
   </section>
 
   <section id="connaissances" class="chapter" aria-labelledby="km-h">
     <div class="chapter-head">
-      <h2 id="km-h">Carte des connaissances</h2>
+      <h2 id="km-h" data-i18n="kmH"></h2>
       <p id="km-sum"></p>
     </div>
     <div class="km">
       <figure class="km-graph" aria-labelledby="km-cap">
-        <figcaption id="km-cap" class="visually-hidden">Graphe des notions apprises et pratiquées ; le tableau ci-dessous donne les mêmes valeurs</figcaption>
-        <div class="km-legend" aria-hidden="true"><span><i class="lg-ring"></i>Anneau : appris</span><span><i class="lg-core"></i>Cœur plein : pratiqué</span><span>Glisser une notion pour la déplacer, le fond pour naviguer, Ctrl + molette pour zoomer</span></div>
+        <figcaption id="km-cap" class="visually-hidden" data-i18n="kmCap"></figcaption>
+        <div class="km-legend" aria-hidden="true"><span><i class="lg-ring"></i><b data-i18n="lgRing"></b></span><span><i class="lg-core"></i><b data-i18n="lgCore"></b></span><span data-i18n="kmHelp"></span></div>
         <div id="km-svg"></div>
+        <p class="km-langs" id="km-langs"></p>
       </figure>
       <aside class="km-panel" id="km-panel" aria-live="polite"></aside>
     </div>
-    <details class="table-fallback"><summary>Voir toutes les notions en tableau</summary><div id="km-table"></div></details>
-  </section>
-
-  <section id="rythme" class="chapter" aria-labelledby="rythme-h">
-    <div class="chapter-head">
-      <h2 id="rythme-h">Rythme</h2>
-      <p id="rythme-sum"></p>
-    </div>
-    <figure class="heat" aria-labelledby="heat-cap">
-      <figcaption id="heat-cap" class="visually-hidden">Commits par jour de la semaine et heure locale</figcaption>
-      <div id="heat"></div>
-      <div class="legend" id="heat-legend"></div>
-      <details class="table-fallback"><summary>Voir les valeurs en tableau</summary><div id="heat-table"></div></details>
-    </figure>
+    <details class="table-fallback"><summary data-i18n="kmTable"></summary><div id="km-table"></div></details>
+    <dialog class="km-dialog" id="km-dialog" aria-labelledby="km-dialog-h">
+      <div class="km-dialog-head"><h2 id="km-dialog-h" data-i18n="kmH"></h2>
+        <button type="button" id="km-close" data-i18n="close"></button></div>
+      <div class="km-dialog-body" id="km-dialog-body"></div>
+    </dialog>
   </section>
 
   <section id="projets" class="chapter" aria-labelledby="projets-h">
     <div class="chapter-head">
-      <h2 id="projets-h">Projets</h2>
+      <h2 id="projets-h" data-i18n="projectsH"></h2>
       <p id="projets-sum"></p>
     </div>
     <div class="spans" id="spans"></div>
@@ -91,25 +87,20 @@
 
   <section id="outils" class="chapter" aria-labelledby="outils-h">
     <div class="chapter-head">
-      <h2 id="outils-h">Outils et lectures</h2>
-      <p>Les langages viennent des commits ; les agents, des sessions locales ; les lectures, de l'historique du navigateur et de YouTube.</p>
+      <h2 id="outils-h" data-i18n="toolsH"></h2>
+      <p data-i18n="toolsSum"></p>
     </div>
     <div class="tools">
       <div class="tool-block">
-        <h3>Langages</h3>
-        <div class="langbar" id="langbar" role="img"></div>
-        <ul class="langlist" id="langlist"></ul>
-      </div>
-      <div class="tool-block">
-        <h3>Agents IA</h3>
+        <h3 data-i18n="agentsH"></h3>
         <dl class="facts" id="agents"></dl>
       </div>
       <div class="tool-block">
-        <h3>Documentation consultée</h3>
+        <h3 data-i18n="docsH"></h3>
         <ol class="ranked" id="domains"></ol>
       </div>
       <div class="tool-block">
-        <h3>Chaînes techniques suivies</h3>
+        <h3 data-i18n="channelsH"></h3>
         <ol class="ranked" id="channels"></ol>
       </div>
     </div>
@@ -125,8 +116,8 @@
 </main>
 
 <footer class="method">
-  <h2>Méthode</h2>
-  <p>Cette page est générée par <strong>about-me</strong>, un collecteur local qui lit mes historiques (Git, agents, navigateur, exports de comptes) sans rien envoyer. Elle ne contient que des agrégats : aucun prompt, aucun message, aucune URL visitée, aucun sujet de commit.</p>
+  <h2 data-i18n="methodH"></h2>
+  <p data-i18n="methodP"></p>
   <dl class="defs" id="defs"></dl>
   <p class="stamp" id="stamp"></p>
 </footer>

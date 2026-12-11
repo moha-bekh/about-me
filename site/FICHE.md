@@ -74,3 +74,15 @@
   corrigé (`min-width: 0` sur la grille).
 - Limites : correspondance par mots-clés (faux positifs / négatifs possibles) ; les questions à Gemini pèsent
   lourd dans « appris » ; le temps de code n'est pas mesuré.
+
+## Itération 3 — page recentrée, FR/EN, clair/sombre (11 décembre 2026)
+
+- Retirés à la demande : frise d'activité mensuelle, rythme horaire, nombre de commits, lignes de code, répartition des
+  langages par lignes, part des commits co-signés. Projets classés par jours actifs.
+- Carte des connaissances : unité = jour distinct (un jour de 80 commits compte une fois) ; langages sortis du graphe
+  (outils, listés dessous) ; liens pondérés par association (jours ensemble / √(jours a × jours b)) pour qu'aucune
+  notion ne devienne le moyeu par simple fréquence. Rendu « Obsidian » : simulation de forces, survol qui éclaire les
+  voisins, glisser-déposer, panoramique, zoom, vue agrandie en dialogue modal.
+- Langue : FR / EN (bouton, mémorisé, sinon langue du navigateur) ; thème clair / sombre (bouton, mémorisé, sinon
+  préférence système, appliqué avant le premier rendu).
+- `profile.hide_terms` (config) : masque projets et PR dont le nom contient un terme.

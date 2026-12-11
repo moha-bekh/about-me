@@ -90,6 +90,10 @@ def build_profile(data_root: str, cfg: dict | None = None) -> dict:
     sensitive = [x.strip("/") for x in cfg.get("high_sensitivity_paths") or [] if x.strip("/")]
     auto_hidden = set()
     rename = pcfg.get("rename_projects") or {}
+    hide_terms = [t.lower() for t in pcfg.get("hide_terms") or [] if t]   # e.g. a company name: projects and PRs dropped
+
+    def _masked(*names):
+        return any(t in (x or "").lower() for t in hide_terms for x in names)
     months = collections.defaultdict(collections.Counter)
     rhythm = [[0] * 24 for _ in range(7)]
     langs = collections.Counter()
@@ -115,7 +119,7 @@ def build_profile(data_root: str, cfg: dict | None = None) -> dict:
                 continue
             pname = rename.get(names[r["id"]], names[r["id"]])
             repo_project[r["id"]] = pname
-            if names[r["id"]] in hidden or pname in hidden:
+            if names[r["id"]] in hidden or pname in hidden or _masked(names[r["id"]], pname):
                 hidden_ids.add(r["id"])
                 continue
             if any(x in (r.get("path") or "") for x in sensitive):   # config high_sensitivity_paths: never shown
@@ -255,7 +259,7 @@ def build_profile(data_root: str, cfg: dict | None = None) -> dict:
     for idir in sorted(glob.glob(os.path.join(data_root, "imports", "github", "*"))):
         sources.append("import:github")
         for p in _jsonl(os.path.join(idir, "raw", "github", "pull_requests.jsonl")):
-            if p.get("state") == "MERGED" or p.get("merged_at"):
+            if (p.get("state") == "MERGED" or p.get("merged_at")) and not _masked(p.get("repo"), p.get("title")):
                 prs[(p.get("repo"), p.get("number"))] = {k: p.get(k) for k in (
                     "repo", "number", "title", "merged_at", "additions", "deletions", "files", "reviews")}
     totals["prs_merged"] = len(prs)

@@ -18,8 +18,9 @@ def account_id(email: str) -> str:
 
 
 class AccountStore:
-    def __init__(self, data_root: str, source: str, account: str, dry_run: bool = False):
-        self.aid = account_id(account)
+    def __init__(self, data_root: str, source: str, account: str, dry_run: bool = False, dirname: str | None = None):
+        """`dirname` replaces the hashed account id as directory name (label-based imports: archives, backups)."""
+        self.aid = dirname or account_id(account)
         self.account = account
         self.source = source
         self.dry_run = dry_run
@@ -35,11 +36,11 @@ class AccountStore:
     def native_dir(self) -> str:
         return os.path.join(self.base, "restricted", "native")
 
-    def archives(self, given: list[str]) -> list[str]:
+    def archives(self, given: list[str], exts: tuple = (".zip",)) -> list[str]:
         """Given archives + those already preserved for this account (dedup by content hash)."""
         out, seen = [], set()
         prev = sorted(os.path.join(self.native_dir, f) for f in os.listdir(self.native_dir)) if os.path.isdir(self.native_dir) else []
-        for zp in list(given) + [p for p in prev if p.endswith(".zip")]:
+        for zp in list(given) + [p for p in prev if p.endswith(exts)]:
             h = sha256_file(zp)
             if h not in seen:
                 seen.add(h)

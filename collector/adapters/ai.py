@@ -14,6 +14,17 @@ from ..platform_env import agent_locations, zed_dir
 # Other agents: locations come from platform_env.agent_locations(env) (per OS).
 
 
+class _nullctx:
+    def __init__(self, it):
+        self.it = it
+
+    def __enter__(self):
+        return self.it
+
+    def __exit__(self, *a):
+        return False
+
+
 def _user_prompt_text(msg) -> str | None:
     """Return the human-typed text of a Claude 'user' record, or None for tool results/meta."""
     c = msg.get("content") if isinstance(msg, dict) else None
@@ -27,14 +38,15 @@ def _user_prompt_text(msg) -> str | None:
     return None
 
 
-def claude_session_metrics(path: str) -> dict:
+def claude_session_metrics(path: str, lines=None) -> dict:
+    """Metrics of one Claude Code transcript. `lines` (iterable of bytes) replaces reading `path` (archive members)."""
     m = {"file": path, "session_id": None, "cwd": None, "versions": set(), "git_branches": set(),
          "user_prompts": 0, "slash_commands": 0, "meta_user_records": 0, "tool_results": 0,
          "assistant_messages": set(), "models": collections.Counter(), "tools": collections.Counter(),
          "usage": {}, "title": None, "first": None, "last": None, "records": 0, "parse_errors": 0,
          "sidechain_records": 0, "entrypoints": set()}
     act = Activity()
-    with open(path, "rb") as f:
+    with (open(path, "rb") if lines is None else _nullctx(lines)) as f:
         for raw in f:
             if not raw.strip():
                 continue

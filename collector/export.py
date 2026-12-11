@@ -81,7 +81,7 @@ def build_export(out: str, cfg: dict, include_high_risk=False, include_file_inve
     dest_dir = dest_dir or os.path.join(out, "exports")
     os.makedirs(dest_dir, mode=0o700, exist_ok=True)
     ts = iso(now()).replace(":", "").replace("-", "")
-    name = f"learning-engine-export-{man.get('machine_id')}-{ts}.tar.gz"
+    name = f"about-me-export-{man.get('machine_id')}-{ts}.tar.gz"
     target = os.path.join(dest_dir, name)
 
     def add_bytes(tar, arc, data: bytes):
@@ -91,7 +91,7 @@ def build_export(out: str, cfg: dict, include_high_risk=False, include_file_inve
         ti.mtime = int(now().timestamp())
         tar.addfile(ti, io.BytesIO(data))
 
-    root = f"learning-engine-export-{man.get('machine_id')}"
+    root = f"about-me-export-{man.get('machine_id')}"
     m2 = dict(machine)
     for k in ("home", "user", "hostname"):
         if m2.get(k):

@@ -29,8 +29,18 @@ DEFAULTS = {
 }
 
 
+LEGACY_DATA_DIR = "learning-engine-data"   # name used before the project became about-me
+DATA_DIR = "about-me-data"
+
+
 def default_data_root(home: str) -> str:
-    return os.environ.get("LE_DATA_ROOT") or os.path.join(home, "learning-engine-data")
+    """$ABOUT_ME_DATA_ROOT, then the legacy $LE_DATA_ROOT; else ~/about-me-data, or ~/learning-engine-data when only
+    that one exists (existing collections keep working without being moved)."""
+    env = os.environ.get("ABOUT_ME_DATA_ROOT") or os.environ.get("LE_DATA_ROOT")
+    if env:
+        return env
+    new, old = os.path.join(home, DATA_DIR), os.path.join(home, LEGACY_DATA_DIR)
+    return old if os.path.isdir(old) and not os.path.isdir(new) else new
 
 
 def load(data_root: str) -> dict:

@@ -88,7 +88,7 @@ def generate_reports(out: str, run_meta=None):
     home_birth = machine.get("home_birthtime")
 
     # ---------------------------------------------------------------- SUMMARY
-    S = [f"# Learning Engine — Phase 00 — Synthèse\n",
+    S = [f"# about-me — collecte — Synthèse\n",
          f"Machine `{machine.get('label')}` (`{machine.get('machine_id')}`), {machine.get('macos', {}).get('productName') or (machine.get('distro') or {}).get('PRETTY_NAME') or machine.get('os')} "
          f"{machine.get('macos', {}).get('productVersion', '')} {machine.get('architecture')}, fuseau {machine.get('timezone')}.  ",
          f"Exécution : mode **{run_meta.get('mode')}**, {run_meta.get('started_at')} → {run_meta.get('finished_at')} ({run_meta.get('duration_s')} s), collecteur v{run_meta.get('collector_version')}.\n",

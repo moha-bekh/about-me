@@ -1,4 +1,4 @@
-"""Shared helpers for the Learning Engine phase-00 collector.
+"""Shared helpers for the about-me collector.
 
 Design rules enforced here:
   * source files are only ever opened in binary read mode ("rb");

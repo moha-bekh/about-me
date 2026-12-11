@@ -48,7 +48,7 @@ def ensure_layout(out: str):
     root_gi = os.path.join(os.path.dirname(out), ".gitignore")
     if not os.path.exists(root_gi):
         with open(root_gi, "w") as f:
-            f.write("# Learning Engine private data root: never version anything here.\n*\n")
+            f.write("# about-me private data root: never version anything here.\n*\n")
 
 
 def migrate_legacy(env: Env, out: str) -> dict | None:

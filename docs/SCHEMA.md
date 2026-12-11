@@ -4,7 +4,7 @@
 `verify` refuses documents whose MAJOR differs.
 
 ```
-<data_root>/                       default ~/learning-engine-data  (.gitignore: *)
+<data_root>/                       default ~/about-me-data (legacy ~/learning-engine-data if present)  (.gitignore: *)
 ├── config.json                    local user config (optional, see config.example.json)
 └── <machine-id>/                  m-<20 hex>, sha256(salt + platform UUID)
     ├── machine.json               environment description, machine id, previous ids

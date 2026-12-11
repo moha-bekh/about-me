@@ -1,12 +1,12 @@
 [project]
-name = "learning-engine-collector"
+name = "about-me"
 version = "0.2.0"
-description = "Local, read-only, multi-machine collector of developer-activity traces (phase 00)"
+description = "about-me: local, read-only, multi-machine collector of one person's learning and developer-activity traces"
 requires-python = ">=3.8"
 dependencies = []
 
 [project.scripts]
-le-collector = "collector.cli:main"
+about-me = "collector.cli:main"
 
 [tool.setuptools]
 packages = ["collector", "collector.adapters"]

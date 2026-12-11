@@ -170,7 +170,7 @@ def walk_prune_top(env: Env) -> set[str]:
     """Top-level home directories never walked by repository / document discovery."""
     common = {".Trash", ".cache", ".npm", ".rustup", ".cargo", ".gradle", ".m2", ".nuget", ".conda", ".pyenv", ".nvm",
               ".bun", ".deno", ".orbstack", ".colima", ".lima", ".docker", ".gnupg", ".ssh", ".kube", "go",
-              "learning-engine-data", "learning-engine-collection", "Movies", "Music", "Pictures", "Videos",
+              "about-me-data", "learning-engine-data", "learning-engine-collection", "Movies", "Music", "Pictures", "Videos",
               "snap", ".var", ".mozilla", ".steam", ".wine", "goinfre", "sgoinfre", "OrbStack"}
     if env.is_mac:
         common |= {"Library", "Applications"}

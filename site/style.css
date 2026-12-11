@@ -280,3 +280,21 @@ svg.focus .km-edge { stroke-opacity: 0.05; }
 .km-langs { font-size: var(--step--1); color: var(--ink-2); margin: 0.7rem 0 0; }
 :root[data-theme="dark"] .draft { color: #14202b; }
 :root[data-theme="dark"] .km-dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+
+/* AI came last */
+.ai-line { margin: 0 0 2rem; }
+.ai-track { position: relative; height: 7.5rem; margin: 1rem 1rem 0 0; border-bottom: 2px solid var(--ink); }
+.ai-before { position: absolute; left: 0; bottom: 0; height: 10px; background: var(--ink); }
+.ai-mark { position: absolute; bottom: 0; transform: translateX(0); padding: 0 0 1.1rem 0.5rem; border-left: 2px solid var(--ink); font-size: var(--step--1); max-width: 13rem; }
+.ai-mark.last { transform: translateX(-100%); border-left: 0; border-right: 2px solid var(--ink); padding: 0 0.5rem 1.1rem 0; text-align: right; }
+.ai-mark b { display: block; font-size: var(--step-0); }
+.ai-mark span { color: var(--ink-2); }
+.ai-chat, .ai-agent { border-color: var(--agents) !important; }
+.ai-chat b, .ai-agent b { color: var(--agents); }
+.ai-note { font-size: var(--step--1); color: var(--ink-2); }
+.ai-mark { width: 12rem; }
+@media (max-width: 760px) {
+  .ai-track { height: auto; display: grid; gap: 0.9rem; border-bottom: 0; border-left: 2px solid var(--ink); margin: 1rem 0 0; padding: 0.2rem 0; }
+  .ai-before { display: none; }
+  .ai-mark, .ai-mark.last { position: static; transform: none; width: auto; max-width: none; text-align: left; border: 0; padding: 0 0 0 0.9rem; }
+}

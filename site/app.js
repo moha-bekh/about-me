@@ -22,6 +22,8 @@
     draft: ["Brouillon local : données réelles, page non publiée. Les noms de projets restent à valider avant toute mise en ligne.",
             "Local draft: real data, not published. Project names still need review before anything goes online."],
     nav: ["Sections", "Sections"], navMe: ["Moi", "Me"], navHours: ["Heures", "Hours"], navKnow: ["Connaissances", "Knowledge"],
+    navAI: ["IA", "AI"], aiH: ["L'IA, en dernier", "AI came last"],
+    aiCap: ["Frise : début de 42, première question à un assistant, premier agent de code", "Timeline: start at 42, first question to an assistant, first coding agent"],
     navProjects: ["Projets", "Projects"], navTools: ["Outils", "Tools"], navOS: ["Open source", "Open source"],
     langBtn: ["English", "Français"], langL: ["Lire la page en anglais", "Lire la page en français"],
     themeDark: ["Sombre", "Dark"], themeLight: ["Clair", "Light"], themeL: ["Basculer le thème clair ou sombre", "Switch between light and dark theme"],
@@ -169,6 +171,49 @@
     $("hours-table").appendChild(table(FR ? ["Mois", "École 42 (h)", "Vidéos techniques (h, estimation)"] : ["Month", "42 school (h)", "Technical videos (h, estimate)"],
       hMonths.map(function (m, i) { return [mLabel(m), n(hv[i][0]), n(hv[i][1])]; })));
   }
+
+  /* ------------------------------------------------------------------ AI came last */
+  (function () {
+    var MS = P.months || [];
+    var firstOf = function (key) { for (var i = 0; i < MS.length; i++) if (MS[i][key]) return MS[i].month; return null; };
+    var start = Object.keys(SC.months || {})[0], chat = firstOf("chat_prompts"), agent = firstOf("agent_prompts");
+    if (!start || !(chat || agent)) { $("ia").hidden = true; document.querySelector('nav a[href="#ia"]').hidden = true; return; }
+    var mi = function (m) { return +m.slice(0, 4) * 12 + +m.slice(5, 7) - 1; };
+    var now = MS.length ? MS[MS.length - 1].month : start;
+    var total = Math.max(mi(now) - mi(start), 1);
+    var hoursBefore = function (m) { var h = 0; Object.keys(SC.months).forEach(function (k) { if (k < m) h += SC.months[k]; }); return h; };
+    var gap = function (m) {
+      var mo = mi(m) - mi(start), y = Math.floor(mo / 12), r = mo % 12;
+      return FR ? (y ? pl(y, "an", "ans") : "") + (y && r ? " et " : "") + (r ? pl(r, "mois", "mois") : "")
+                : (y ? pl(y, "year", "years") : "") + (y && r ? " and " : "") + (r ? pl(r, "month", "months") : "");
+    };
+    var track = $("ai-track");
+    var steps = [[start, FR ? "Début à 42" : "Start at 42", "school"]];
+    if (chat) steps.push([chat, FR ? "Première question à un assistant IA" : "First question to an AI assistant", "chat"]);
+    if (agent) steps.push([agent, FR ? "Premier agent de code" : "First coding agent", "agent"]);
+    el("span", { class: "ai-before", style: "width:" + ((mi(chat || agent) - mi(start)) / total * 100) + "%" }, track);
+    steps.forEach(function (s, i) {
+      var m = el("div", { class: "ai-mark ai-" + s[2] + (i === steps.length - 1 ? " last" : ""), style: "left:" + ((mi(s[0]) - mi(start)) / total * 100) + "%" }, track);
+      el("b", { text: mLabel(s[0]) }, m);
+      el("span", { text: s[1] }, m);
+    });
+    $("ia-sum").textContent = FR
+      ? "J'ai appris à programmer avant d'utiliser l'IA. Les assistants sont arrivés une fois les bases acquises et le travail fait à 42 ; les agents de code, plus tard encore, quand j'étais à l'aise pour relire et diriger ce qu'ils écrivent."
+      : "I learned to program before using AI. Assistants came once the foundations were in place and the work at 42 was done; coding agents came later still, once I was comfortable reviewing and steering what they write.";
+    var lg = $("ai-ledger");
+    function row(label, big, unit, note) {
+      var d = el("div", {}, lg); el("dt", { text: label }, d);
+      var dd = el("dd", {}, d); var h = el("span", { class: "h", text: big }, dd); el("small", { text: " " + unit }, h);
+      if (note) el("span", { class: "note", text: note }, dd);
+    }
+    if (chat) row(FR ? "Avant ma première question à un assistant" : "Before my first question to an assistant", n(hoursBefore(chat)), "h",
+                  (FR ? "de présence à 42, sur " : "of presence at 42, over ") + gap(chat));
+    if (agent) row(FR ? "Avant mon premier agent de code" : "Before my first coding agent", n(hoursBefore(agent)), "h",
+                   (FR ? "de présence à 42, sur " : "of presence at 42, over ") + gap(agent));
+    $("ai-note").textContent = FR
+      ? "Dates mesurées : badge 42, exports Google (Gemini) et historiques des agents de code. Les assistants dont je n'ai pas importé l'historique n'y figurent pas."
+      : "Measured dates: 42 badge, Google exports (Gemini) and coding-agent histories. Assistants whose history I have not imported are not included.";
+  })();
 
   /* ------------------------------------------------------------------ knowledge map */
   /* Obsidian-style graph of computer-science notions. Unit: distinct days (a burst of commits on one day counts once).

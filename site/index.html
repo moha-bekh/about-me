@@ -25,7 +25,7 @@
 <header class="top">
   <a class="who" href="#main" id="who"></a>
   <nav data-i18n-label="nav">
-    <a href="#moi" data-i18n="navMe"></a><a href="#heures" data-i18n="navHours"></a><a href="#connaissances" data-i18n="navKnow"></a><a href="#projets" data-i18n="navProjects"></a><a href="#outils" data-i18n="navTools"></a><a href="#open-source" data-i18n="navOS"></a>
+    <a href="#moi" data-i18n="navMe"></a><a href="#heures" data-i18n="navHours"></a><a href="#ia" data-i18n="navAI"></a><a href="#connaissances" data-i18n="navKnow"></a><a href="#projets" data-i18n="navProjects"></a><a href="#outils" data-i18n="navTools"></a><a href="#open-source" data-i18n="navOS"></a>
   </nav>
   <div class="prefs">
     <button type="button" id="lang-btn"></button>
@@ -52,6 +52,19 @@
       <div id="hours-chart"></div>
       <details class="table-fallback"><summary data-i18n="asTable"></summary><div id="hours-table"></div></details>
     </figure>
+  </section>
+
+  <section id="ia" class="chapter" aria-labelledby="ia-h">
+    <div class="chapter-head">
+      <h2 id="ia-h" data-i18n="aiH"></h2>
+      <p id="ia-sum"></p>
+    </div>
+    <figure class="ai-line" aria-labelledby="ia-cap">
+      <figcaption id="ia-cap" class="visually-hidden" data-i18n="aiCap"></figcaption>
+      <div class="ai-track" id="ai-track"></div>
+    </figure>
+    <dl class="ledger" id="ai-ledger"></dl>
+    <p class="ai-note" id="ai-note"></p>
   </section>
 
   <section id="connaissances" class="chapter" aria-labelledby="km-h">

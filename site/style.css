@@ -204,21 +204,33 @@ main, .method { max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter); }
 .km { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 2rem; align-items: start; }
 @media (max-width: 960px) { .km { grid-template-columns: 1fr; } }
 .km-graph { margin: 0; }
-.km-axis { display: flex; justify-content: space-between; padding-left: 15%; font-size: var(--step--1); color: var(--ink-2); border-bottom: 1px solid var(--ink); padding-bottom: 0.3rem; }
-.km-axis span:first-child { color: var(--learn); font-weight: 700; }
-.km-axis span:last-child { color: var(--code); font-weight: 700; }
-#km-svg svg { display: block; width: 100%; height: auto; }
-@media (max-width: 760px) { #km-svg { overflow-x: auto; } #km-svg svg { min-width: 680px; } }
-.km-edge { stroke: var(--ink); stroke-opacity: 0; }
-.km-edge.on { stroke-opacity: 0.7; stroke: #c99a06; }
-.km-node { cursor: pointer; }
-.km-node circle { stroke: var(--paper); stroke-width: 2; }
-.km-node text { font-size: 11.5px; fill: var(--ink); font-weight: 600; pointer-events: none; paint-order: stroke; stroke: var(--paper); stroke-width: 3px; }
-.km-node.dim { opacity: 0.25; }
-.km-node.sel circle { stroke: var(--ink); stroke-width: 3; }
+.km-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; font-size: var(--step--1); color: var(--ink-2); margin-bottom: 0.6rem; }
+.km-legend i { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 50%; margin-right: 0.4rem; vertical-align: -0.1rem; }
+.lg-ring { border: 2px solid #0F7B6C; }
+.lg-core { background: #1F4FD1; }
+#km-svg { position: relative; background: #14202B; border-radius: 6px; overflow: hidden; touch-action: none; }
+#km-svg svg { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; }
+.km-bg { fill: transparent; cursor: grab; }
+.km-bg:active { cursor: grabbing; }
+.km-edge { stroke: #8fa1b0; stroke-opacity: 0.28; transition: stroke-opacity .15s; }
+.km-node { cursor: pointer; transition: opacity .15s; }
+.km-ring { fill: #14202B; stroke-width: 1.6; }
+.km-core { stroke: none; }
+.km-label { font-size: 11px; fill: #c9d3da; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.km-label.big, svg.zoomed .km-label { opacity: 1; }
+svg.focus .km-node { opacity: 0.18; }
+svg.focus .km-node.near { opacity: 1; }
+svg.focus .km-node.near .km-label { opacity: 1; }
+svg.focus .km-edge { stroke-opacity: 0.05; }
+.km-edge.on { stroke: #F2C230; stroke-opacity: 0.85 !important; }
+.km-node.sel .km-ring { stroke: #F2C230 !important; stroke-width: 3; }
 .km-node:focus { outline: none; }
-.km-node:focus-visible circle { stroke: var(--ink); stroke-width: 3; filter: drop-shadow(0 0 0 var(--signal)); }
-.km-node:focus-visible text { text-decoration: underline; }
+.km-node:focus-visible .km-ring { stroke: #fff !important; stroke-width: 3; }
+.km-tools { position: absolute; right: 0.6rem; top: 0.6rem; display: flex; gap: 0.3rem; }
+.km-tools button { min-width: 44px; min-height: 44px; padding: 0 0.7rem; border: 1px solid #3b4b59; border-radius: 4px; background: #1d2b38; color: #e9edef; font: inherit; font-size: var(--step--1); cursor: pointer; }
+.km-tools button:hover { background: #2a3a48; }
+.km-tools button:focus-visible { outline: 2px solid #F2C230; outline-offset: 2px; }
+@media (max-width: 760px) { #km-svg svg { min-width: 0; } }
 .km-panel { border-top: 2px solid var(--ink); padding-top: 0.8rem; font-size: var(--step--1); position: sticky; top: 5rem; }
 .km-panel h3 { font-size: var(--step-1); margin: 0 0 0.2rem; }
 .km-panel .grp { color: var(--ink-2); margin: 0 0 0.9rem; }

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>about-me</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:ital,wght@0,400..900;1,400..900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+<div class="draft" role="note">Brouillon local : données réelles, page non publiée. Les noms de projets restent à valider avant toute mise en ligne.</div>
+<header class="top">
+  <a class="who" href="#main" id="who"></a>
+  <nav aria-label="Sections">
+    <a href="#trace">Trace</a><a href="#rythme">Rythme</a><a href="#projets">Projets</a><a href="#outils">Outils</a><a href="#open-source">Open source</a>
+  </nav>
+  <div class="playhead" aria-hidden="true"><span></span></div>
+</header>
+
+<main id="main">
+  <section class="hero" id="trace" aria-labelledby="name">
+    <h1 id="name"></h1>
+    <p class="lede" id="lede"></p>
+    <figure class="trace" aria-labelledby="trace-cap">
+      <div class="trace-head">
+        <figcaption id="trace-cap">Activité mois par mois, <span id="trace-range"></span></figcaption>
+        <p class="readout" id="readout" aria-live="polite"></p>
+      </div>
+      <div class="trace-body" id="trace-body" tabindex="0" role="group" aria-label="Trace d'activité. Flèches gauche et droite pour parcourir les mois." aria-describedby="trace-help">
+      </div>
+      <p class="help" id="trace-help">Survolez ou parcourez la trace au clavier (← →) pour lire chaque mois. Sur mobile, faites-la glisser.</p>
+      <details class="table-fallback"><summary>Voir les valeurs en tableau</summary><div id="trace-table"></div></details>
+    </figure>
+  </section>
+
+  <section id="rythme" class="chapter" aria-labelledby="rythme-h">
+    <div class="chapter-head">
+      <h2 id="rythme-h">Rythme</h2>
+      <p id="rythme-sum"></p>
+    </div>
+    <figure class="heat" aria-labelledby="heat-cap">
+      <figcaption id="heat-cap" class="visually-hidden">Commits par jour de la semaine et heure locale</figcaption>
+      <div id="heat"></div>
+      <div class="legend" id="heat-legend"></div>
+      <details class="table-fallback"><summary>Voir les valeurs en tableau</summary><div id="heat-table"></div></details>
+    </figure>
+  </section>
+
+  <section id="projets" class="chapter" aria-labelledby="projets-h">
+    <div class="chapter-head">
+      <h2 id="projets-h">Projets</h2>
+      <p id="projets-sum"></p>
+    </div>
+    <div class="spans" id="spans"></div>
+    <button class="more" id="more" type="button" hidden></button>
+  </section>
+
+  <section id="outils" class="chapter" aria-labelledby="outils-h">
+    <div class="chapter-head">
+      <h2 id="outils-h">Outils et lectures</h2>
+      <p>Les langages viennent des commits ; les agents, des sessions locales ; les lectures, de l'historique du navigateur et de YouTube.</p>
+    </div>
+    <div class="tools">
+      <div class="tool-block">
+        <h3>Langages</h3>
+        <div class="langbar" id="langbar" role="img"></div>
+        <ul class="langlist" id="langlist"></ul>
+      </div>
+      <div class="tool-block">
+        <h3>Agents IA</h3>
+        <dl class="facts" id="agents"></dl>
+      </div>
+      <div class="tool-block">
+        <h3>Documentation consultée</h3>
+        <ol class="ranked" id="domains"></ol>
+      </div>
+      <div class="tool-block">
+        <h3>Chaînes techniques suivies</h3>
+        <ol class="ranked" id="channels"></ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="open-source" class="chapter" aria-labelledby="os-h">
+    <div class="chapter-head">
+      <h2 id="os-h">Open source</h2>
+      <p id="os-sum"></p>
+    </div>
+    <ol class="prs" id="prs"></ol>
+  </section>
+</main>
+
+<footer class="method">
+  <h2>Méthode</h2>
+  <p>Cette page est générée par <strong>about-me</strong>, un collecteur local qui lit mes historiques (Git, agents, navigateur, exports de comptes) sans rien envoyer. Elle ne contient que des agrégats : aucun prompt, aucun message, aucune URL visitée, aucun sujet de commit.</p>
+  <dl class="defs" id="defs"></dl>
+  <p class="stamp" id="stamp"></p>
+</footer>
+
+<script src="profile.data.js"></script>
+<script src="vendor/gsap.js"></script>
+<script src="vendor/ScrollTrigger.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -413,6 +413,24 @@ def cmd_import_documents(args) -> int:
     return 0
 
 
+def cmd_profile(args) -> int:
+    from .profile import write_profile
+    env, root = _env_and_root(args)
+    site_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site")
+    r = write_profile(root, config_mod.load(root), site_src=site_src)
+    if args.json:
+        _p(r["profile"])
+        return 0
+    t = r["profile"]["totals"]
+    print(f"profile: {t.get('commits', 0)} commits, {t.get('projects', 0)} projects, "
+          f"{t.get('claude_sessions', 0) + t.get('codex_sessions', 0)} agent sessions, "
+          f"{r['profile']['hidden_projects']} project(s) hidden")
+    print(f"  data: {r['dir']}/profile.json")
+    if r["site"]:
+        print(f"  page: {r['site']}/index.html (local draft — review project names before publishing anything)")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m collector", description="about-me collector (local, read-only)")
     ap.add_argument("--version", action="version", version=f"collector {__version__} (schema {SCHEMA_VERSION})")
@@ -489,6 +507,9 @@ def main(argv=None) -> int:
     dc.add_argument("--label", required=True, help="name of this import (letters, digits, . _ -)")
     dc.add_argument("--dry-run", action="store_true")
     dc.set_defaults(fn=cmd_import_documents)
+    pf = sub.add_parser("profile", parents=[common],
+                        help="build public-profile aggregates (profile.json) and a local about-me page from the data root")
+    pf.set_defaults(fn=cmd_profile)
     args = ap.parse_args(argv)
     from .common import cleanup_subprocess_home, configure_subprocess_home
     configure_subprocess_home(detect(home=args.home).home if args.home else detect().home)

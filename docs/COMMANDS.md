@@ -138,3 +138,16 @@ python3 -m collector import-documents <archive.tar|.zip|folder>... --label <name
   byte-exact to `restricted/documents/` (never `raw/`).
 - macOS AppleDouble companions (`._name`, e.g. from `tar --mac-metadata`) are decoded into metadata of their file:
   extended-attribute names, and the quarantine record (agent such as `sharingd` = AirDrop, and arrival time).
+
+## profile — public-profile aggregates and a local about-me page
+
+```sh
+python3 -m collector profile
+# -> <data-root>/profile/profile.json, profile.data.js, site/index.html (open it in a browser)
+```
+
+- Aggregates only (counts per month / weekday / hour, per project and language, model, tool, channel and
+  documentation-domain names, merged public PRs). Never prompts, messages, URLs, page titles, commit subjects or paths.
+- Projects under `high_sensitivity_paths` are never shown. Optional `profile` key in config.json:
+  `{"name", "handle", "headline", "location", "links", "hidden_projects": [...], "rename_projects": {"old": "new"}}`.
+- The page (`site/` in this repository) is a local draft: review it before publishing anything.

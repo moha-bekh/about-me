@@ -417,7 +417,7 @@ def cmd_profile(args) -> int:
     from .profile import write_profile
     env, root = _env_and_root(args)
     site_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site")
-    r = write_profile(root, config_mod.load(root), site_src=site_src)
+    r = write_profile(root, config_mod.load(root), site_src=site_src, content=getattr(args, "content", None))
     if args.json:
         _p(r["profile"])
         return 0
@@ -509,6 +509,8 @@ def main(argv=None) -> int:
     dc.set_defaults(fn=cmd_import_documents)
     pf = sub.add_parser("profile", parents=[common],
                         help="build public-profile aggregates (profile.json) and a local about-me page from the data root")
+    pf.add_argument("--content", help="hand-written page content (default: $ABOUT_ME_CONTENT or ~/.config/about-me/content.js; "
+                    "falls back to the fictitious site/content.js)")
     pf.set_defaults(fn=cmd_profile)
     args = ap.parse_args(argv)
     from .common import cleanup_subprocess_home, configure_subprocess_home

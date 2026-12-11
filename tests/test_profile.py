@@ -82,6 +82,21 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(r["site"], "profile.data.js")))
         self.assertEqual(os.stat(os.path.join(r["dir"], "profile.json")).st_mode & 0o077, 0)
 
+    def test_content_file_replaces_the_example(self):
+        site = os.path.join(self.root, "site-src")
+        os.makedirs(site, exist_ok=True)
+        with open(os.path.join(site, "content.js"), "w") as f:
+            f.write("window.CONTENT = {example: true};")
+        mine = os.path.join(self.root, "my-content.js")
+        with open(mine, "w") as f:
+            f.write("window.CONTENT = {mine: true};")
+        r = write_profile(self.root, self.cfg, site_src=site, content=mine)
+        with open(os.path.join(r["site"], "content.js")) as f:
+            self.assertIn("mine", f.read())
+        r = write_profile(self.root, self.cfg, site_src=site, content=os.path.join(self.root, "missing.js"))
+        with open(os.path.join(r["site"], "content.js")) as f:
+            self.assertIn("example", f.read())
+
 
 if __name__ == "__main__":
     unittest.main()

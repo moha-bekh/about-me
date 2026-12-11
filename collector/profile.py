@@ -332,7 +332,13 @@ def build_profile(data_root: str, cfg: dict | None = None) -> dict:
     }
 
 
-def write_profile(data_root: str, cfg: dict, site_src: str | None = None) -> dict:
+def default_content_path() -> str:
+    """Hand-written page content (descriptions, links, books): kept outside the repository and the data root."""
+    return os.environ.get("ABOUT_ME_CONTENT") or os.path.join(
+        os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "about-me", "content.js")
+
+
+def write_profile(data_root: str, cfg: dict, site_src: str | None = None, content: str | None = None) -> dict:
     prof = build_profile(data_root, cfg)
     out = os.path.join(data_root, "profile")
     os.makedirs(out, mode=0o700, exist_ok=True)
@@ -349,6 +355,9 @@ def write_profile(data_root: str, cfg: dict, site_src: str | None = None) -> dic
             shutil.rmtree(site)
         shutil.copytree(site_src, site)
         shutil.copy2(os.path.join(out, "profile.data.js"), os.path.join(site, "profile.data.js"))
+        content = content or default_content_path()
+        if os.path.isfile(content):   # otherwise the page uses the fictitious site/content.js
+            shutil.copy2(content, os.path.join(site, "content.js"))
         for dp, dns, fns in os.walk(site):
             os.chmod(dp, 0o700)
             for fn in fns:

@@ -24,7 +24,7 @@
     nav: ["Sections", "Sections"], navMe: ["Moi", "Me"], navHours: ["Heures", "Hours"], navKnow: ["Connaissances", "Knowledge"],
     navAI: ["IA", "AI"], aiH: ["L'IA, en dernier", "AI came last"],
     aiCap: ["Frise : début de 42, première question à un assistant, premier agent de code", "Timeline: start at 42, first question to an assistant, first coding agent"],
-    navProjects: ["Projets", "Projects"], navTools: ["Outils", "Tools"], navOS: ["Open source", "Open source"],
+    navProjects: ["Projets", "Projects"], navTools: ["Lectures", "Reading"],
     langBtn: ["English", "Français"], langL: ["Lire la page en anglais", "Lire la page en français"],
     themeDark: ["Sombre", "Dark"], themeLight: ["Clair", "Light"], themeL: ["Basculer le thème clair ou sombre", "Switch between light and dark theme"],
     hoursH: ["Heures investies", "Hours invested"], hoursCap: ["Heures par mois", "Hours per month"],
@@ -37,9 +37,10 @@
     kmTable: ["Voir toutes les notions en tableau", "Show every notion as a table"], close: ["Fermer", "Close"],
     zoomIn: ["Zoomer", "Zoom in"], zoomOut: ["Dézoomer", "Zoom out"], recenter: ["Recentrer", "Recenter"], recenterL: ["Recentrer la vue", "Recenter the view"],
     enlarge: ["Agrandir", "Enlarge"], enlargeL: ["Afficher le graphe en grand", "Show the graph full screen"],
-    projectsH: ["Projets", "Projects"], toolsH: ["Outils et lectures", "Tools and reading"],
-    toolsSum: ["Les agents viennent des sessions locales ; les lectures, de l'historique du navigateur et de YouTube.",
-               "Agents come from local sessions; reading from browser and YouTube history."],
+    projectsH: ["Projets", "Projects"], toolsH: ["Lectures et outils", "Reading and tools"],
+    pjOwn: ["Projets personnels", "Personal projects"], pj42: ["À 42", "At 42"], booksH: ["Sur mon étagère", "On my bookshelf"],
+    toolsSum: ["Les livres de référence, puis ce que mesurent mes historiques : agents IA, documentation consultée, chaînes suivies.",
+               "Reference books, then what my histories measure: AI agents, documentation read, channels watched."],
     agentsH: ["Agents IA", "AI agents"], docsH: ["Documentation consultée", "Documentation read"], channelsH: ["Chaînes techniques suivies", "Technical channels watched"],
     methodH: ["Méthode", "Method"],
     methodP: ["Cette page est générée par about-me, un collecteur local qui lit mes historiques (Git, agents, navigateur, exports de comptes) sans rien envoyer. Elle ne contient que des agrégats : aucun prompt, aucun message, aucune URL visitée, aucun sujet de commit.",
@@ -102,6 +103,9 @@
                                : "No data: run python3 -m collector profile, then open the generated page.";
     return;
   }
+  var C = window.CONTENT || { hide: [], devutils: { tools: [] }, projects: [], books: [] };
+  var HIDE = (C.hide || []).map(function (w) { return w.toLowerCase(); });
+  var shown = function (name) { name = String(name || "").toLowerCase(); return !HIDE.some(function (w) { return name.indexOf(w) >= 0; }); };
   var T = P.totals || {};
   var person = P.person || {};
   document.title = (person.name || "about-me") + " — about me";
@@ -239,7 +243,8 @@
   var maxW = Math.max.apply(null, KE.map(function (e) { return e.weight; }).concat([1]));
   var nbrs = {};
   KN.forEach(function (k, i) {
-    k.r = 5 + Math.sqrt((k.learn_share + k.practice_share) / maxV) * 17;
+    k.r = 3.5 + Math.sqrt((k.learn_share + k.practice_share) / maxV) * 9;
+    k.lw = lab(k).length * 7.8;   /* approximate label width at 15px */
     var a = i * 2.39996, rad = 40 + 9 * Math.sqrt(i) * 4;   /* sunflower start: deterministic, no overlap */
     k.x = GW / 2 + Math.cos(a) * rad; k.y = GH / 2 + Math.sin(a) * rad; k.vx = 0; k.vy = 0;
     nbrs[k.id] = {}; nbrs[k.id][k.id] = 1;
@@ -252,31 +257,35 @@
       a = KN[i];
       for (j = i + 1; j < KN.length; j++) {
         b = KN[j]; dx = b.x - a.x; dy = b.y - a.y; d2 = dx * dx + dy * dy || 1;
-        f = 9000 * simAlpha / d2; d = Math.sqrt(d2);
+        f = 16000 * simAlpha / d2; d = Math.sqrt(d2);
         a.vx -= dx / d * f; a.vy -= dy / d * f; b.vx += dx / d * f; b.vy += dy / d * f;
-        var min = a.r + b.r + 6;
+        var min = a.r + b.r + 14;
         if (d < min) { var p = (min - d) / d * 0.25; a.x -= dx * p; a.y -= dy * p; b.x += dx * p; b.y += dy * p; }
+        /* label boxes (text under each dot) must not overlap: push apart on the axis that needs less */
+        var ox = (a.lw + b.lw) / 2 + 10 - Math.abs(dx), oy = 34 - Math.abs(dy);
+        if (ox > 0 && oy > 0) {
+          if (ox / ((a.lw + b.lw) / 2) < oy / 34) { var sx = (dx < 0 ? -1 : 1) * ox * 0.12; a.x -= sx; b.x += sx; }
+          else { var sy = (dy < 0 ? -1 : 1) * oy * 0.12; a.y -= sy; b.y += sy; }
+        }
       }
     }
     KE.forEach(function (e) {
       var s = byId[e.a], t = byId[e.b], ddx = t.x - s.x, ddy = t.y - s.y, dd = Math.sqrt(ddx * ddx + ddy * ddy) || 1,
-          want = 120 + s.r + t.r, k2 = (0.008 + 0.03 * e.weight / maxW) * simAlpha * (dd - want) / dd;
+          want = 135 + s.r + t.r, k2 = (0.008 + 0.03 * e.weight / maxW) * simAlpha * (dd - want) / dd;
       s.vx += ddx * k2; s.vy += ddy * k2; t.vx -= ddx * k2; t.vy -= ddy * k2;
     });
     KN.forEach(function (k) {
       var lone = Object.keys(nbrs[k.id]).length < 3 ? 4 : 1;   /* few links: pulled in, so it does not drift off */
-      k.vx += (GW / 2 - k.x) * 0.006 * lone * simAlpha;
-      k.vy += (GH / 2 - k.y) * 0.009 * lone * simAlpha;
+      k.vx += (GW / 2 - k.x) * 0.004 * lone * simAlpha;
+      k.vy += (GH / 2 - k.y) * 0.007 * lone * simAlpha;
       if (k === dragging) { k.vx = k.vy = 0; return; }
       k.vx *= 0.6; k.vy *= 0.6;
       k.x += k.vx; k.y += k.vy;
+      k.x = Math.max(k.lw / 2 + 8, Math.min(GW - k.lw / 2 - 8, k.x));   /* stay inside the canvas, label included */
+      k.y = Math.max(k.r + 8, Math.min(GH - k.r - 26, k.y));
     });
     simAlpha = Math.max(simAlpha * 0.985, dragging ? 0.3 : 0);
   }
-  var mix = function (t) {   /* light teal (learned) -> light cobalt (practised), readable on the dark canvas */
-    var A = [46, 196, 170], B = [110, 150, 255];
-    return "rgb(" + A.map(function (v, i) { return Math.round(v + (B[i] - v) * t); }).join(",") + ")";
-  };
   var host = $("km-svg");
   var ksvg = el("svg", { viewBox: "0 0 " + GW + " " + GH, role: "group", "aria-label": t("kmCap") }, host, true);
   var bg = el("rect", { class: "km-bg", x: -5000, y: -5000, width: 10000, height: 10000 }, ksvg, true);
@@ -289,9 +298,10 @@
   KN.forEach(function (k, i) {
     var g = el("g", { class: "km-node", tabindex: "0", role: "button", "aria-pressed": "false",
                       "aria-label": lab(k) + " : " + t("learnedDays", k.learn_days) + ", " + t("practicedDays", k.practice_days) }, nodeLayer, true);
-    k.ring = el("circle", { class: "km-ring", r: k.r, stroke: mix(0) }, g, true);
-    k.core = el("circle", { class: "km-core", r: Math.max(k.balance > 0 ? 2.5 : 0, k.r * Math.sqrt(k.balance)), fill: mix(k.balance) }, g, true);
-    k.lbl = el("text", { class: "km-label" + (k.r > 11 || i < 14 ? " big" : ""), y: k.r + 14, "text-anchor": "middle", text: lab(k) }, g, true);
+    el("circle", { class: "km-hit", r: Math.max(k.r + 8, 14) }, g, true);   /* larger target than the dot */
+    k.ring = el("circle", { class: "km-ring", r: k.r }, g, true);
+    k.core = el("circle", { class: "km-core", r: k.balance > 0 ? Math.max(1.8, k.r * Math.sqrt(k.balance)) : 0 }, g, true);
+    k.lbl = el("text", { class: "km-label" + (i < 12 ? " top" : ""), y: k.r + 17, "text-anchor": "middle", text: lab(k) }, g, true);
     k.g = g;
     g.addEventListener("pointerenter", function () { if (!dragging) hilite(k.id); });
     g.addEventListener("pointerleave", function () { if (!dragging) hilite(null); });
@@ -383,7 +393,7 @@
   function wake() { if (!running) { running = true; requestAnimationFrame(frame); } }
   if (reduce) { for (var it = 0; it < 500; it++) simTick(); simAlpha = 0; draw(); }
   else {
-    for (var it2 = 0; it2 < 120; it2++) simTick();   /* start close to rest, let the last settling play */
+    for (var it2 = 0; it2 < 220; it2++) simTick();   /* start close to rest, let the last settling play */
     draw();
     new IntersectionObserver(function (es, ob) {
       if (es[0].isIntersecting) { wake(); ob.disconnect(); }
@@ -427,7 +437,8 @@
     el("p", { class: "story", text: story }, pn);
     var linked = Object.keys(nbrs[id]).filter(function (j) { return j !== id; }).map(function (j) { return lab(byId[j]); });
     if (linked.length) el("p", { text: (FR ? "Reliée à : " : "Linked to: ") + linked.join(", ") + "." }, pn);
-    if (k.projects.length) el("p", { text: (FR ? "Projets : " : "Projects: ") + k.projects.map(function (p) { return p.name + " (" + dN(p.days) + ")"; }).join(", ") + "." }, pn);
+    var kp = k.projects.filter(function (p) { return shown(p.name); });
+    if (kp.length) el("p", { text: (FR ? "Projets : " : "Projects: ") + kp.map(function (p) { return p.name + " (" + dN(p.days) + ")"; }).join(", ") + "." }, pn);
   }
   if (KN.length) select(KN[0].id);
   $("km-table").appendChild(table(FR ? ["Notion", "Domaine", "Jours appris", "Jours pratiqués", "Équilibre", "Appris depuis", "Pratiqué depuis"]
@@ -435,64 +446,41 @@
     K.nodes.map(function (k) { return [lab(k), grp(k), n(k.learn_days), n(k.practice_days), Math.round(k.balance * 100) + (FR ? " % pratique" : "% practice"),
                                        k.first_learned ? mLabel(k.first_learned) : "—", k.first_practiced ? mLabel(k.first_practiced) : "—"]; })));
 
-  /* ------------------------------------------------------------------ projects as spans */
-  var PR = P.projects || [];
-  var pm = PR.reduce(function (acc, p) { Object.keys(p.months || {}).forEach(function (k) { acc.push(k); }); return acc; }, []).sort();
-  var m0 = pm[0], m1 = pm[pm.length - 1];
-  var span = m0 ? (mDate(m1).getUTCFullYear() - mDate(m0).getUTCFullYear()) * 12 + mDate(m1).getUTCMonth() - mDate(m0).getUTCMonth() + 1 : 1;
-  var idx = function (iso) { var d = new Date(iso); return (d.getUTCFullYear() - mDate(m0).getUTCFullYear()) * 12 + d.getUTCMonth() - mDate(m0).getUTCMonth() + (d.getUTCDate() - 1) / 31; };
-  PR = PR.slice().sort(function (a, b) { return b.active_days - a.active_days; });
+  /* ------------------------------------------------------------------ DevUtils + projects: descriptions (content.js), days measured */
+  var daysOf = {};
+  (P.projects || []).forEach(function (p) { daysOf[p.name.toLowerCase()] = p.active_days; });
+  var dayTxt = function (name) {
+    var d = name && daysOf[name.toLowerCase()];
+    return d ? pl(d, FR ? "jour de travail mesuré" : "measured working day", FR ? "jours de travail mesurés" : "measured working days") : "";
+  };
+  function card(list, it, title, sub, desc) {
+    var li = el("li", { class: "pj" }, list);
+    var h = el("h3", {}, li);
+    if (it.url || it.repo) el("a", { href: it.url || it.repo, text: title, rel: "noopener" }, h); else h.textContent = title;
+    if (it.cmd) el("code", { text: it.cmd }, h);
+    if (sub) el("p", { class: "pj-sub", text: sub }, li);
+    el("p", { text: desc }, li);
+    var meta = el("p", { class: "pj-meta" }, li);
+    (it.tags || []).forEach(function (tg) { el("span", { class: "tag", text: tg }, meta); });
+    var dt = dayTxt(it.project);
+    if (dt) el("span", { class: "pj-days", text: dt }, meta);
+    if (it.repo && it.url) el("a", { class: "pj-repo", href: it.repo, rel: "noopener", text: FR ? "Code source" : "Source code" }, li);
+  }
+  var DU = C.devutils || { tools: [] };
+  $("du-sum").textContent = FR
+    ? "Les outils que je construis sous l'organisation open source DevUtils : mesurer le comportement de Linux, diagnostiquer un environnement, le rendre reproductible."
+    : "The tools I build under the DevUtils open-source organisation: measure how Linux behaves, diagnose an environment, make it reproducible.";
+  if (DU.site) { var dl0 = el("a", { href: DU.site, rel: "noopener", text: "devutils-org.com" }, $("du-sum")); $("du-sum").insertBefore(document.createTextNode(" "), dl0); }
+  DU.tools.filter(function (x) { return shown(x.name); }).forEach(function (x) { var L = FR ? x.fr : x.en; card($("du-list"), x, x.name, L[0], L[1]); });
   $("projets-sum").textContent = FR
-    ? PR.length + " projets, classés par nombre de jours où j'y ai travaillé. Chaque barre va du premier au dernier jour d'activité ; ouvrez une ligne pour le détail."
-    : PR.length + " projects, ranked by the number of days I worked on them. Each bar runs from the first to the last active day; open a row for details.";
-  var spans = $("spans");
-  var ax = el("div", { class: "months-axis", "aria-hidden": "true" }, spans);
-  el("span", { text: FR ? "Projet" : "Project" }, ax);
-  var ticks = el("div", { class: "ticks", style: "grid-template-columns:repeat(" + span + ",1fr)" }, ax);
-  for (var i = 0; i < span; i++) {
-    var d0 = new Date(Date.UTC(mDate(m0).getUTCFullYear(), mDate(m0).getUTCMonth() + i, 1));
-    el("span", { text: span > 10 && i % 2 ? "" : monthShort.format(d0) }, ticks);
-  }
-  el("span", { text: FR ? "Jours" : "Days", style: "text-align:right" }, ax);
-  var SHOWN = 12;
-  var spanBars = [];
-  PR.forEach(function (p, k) {
-    var row = el("div", { class: "span-row" }, spans);
-    if (k >= SHOWN) row.hidden = true;
-    var id = "pd-" + k;
-    var btn = el("button", { class: "span-btn", type: "button", "aria-expanded": "false", "aria-controls": id }, row);
-    el("span", { class: "span-name", text: p.name }, btn);
-    var track = el("span", { class: "span-track", style: "--months:" + span, "aria-hidden": "true" }, btn);
-    var a = idx(p.first), b = idx(p.last);
-    spanBars.push(el("span", { class: "span-bar", style: "left:" + (a / span * 100) + "%;width:" + (Math.max(b - a, 0.08) / span * 100) + "%" }, track));
-    var cnt = el("span", { class: "span-count", text: n(p.active_days) }, btn);
-    if (p.languages && p.languages[0]) el("small", { text: p.languages[0].name }, cnt);
-    var det = el("div", { class: "span-detail", id: id, hidden: "" }, row);
-    var dl = el("dl", {}, det);
-    [[FR ? "Période" : "Period", dayFmt.format(new Date(p.first)) + (FR ? " au " : " to ") + dayFmt.format(new Date(p.last))],
-     [FR ? "Jours actifs" : "Active days", n(p.active_days)],
-     [FR ? "Langages" : "Languages", (p.languages || []).map(function (l) { return l.name; }).join(", ") || "—"],
-     [FR ? "Dépôts" : "Repositories", n(p.repositories)]
-    ].forEach(function (kv) { pair(dl, kv[0], kv[1]); });
-    btn.addEventListener("click", function () {
-      var open = btn.getAttribute("aria-expanded") === "true";
-      btn.setAttribute("aria-expanded", String(!open));
-      det.hidden = open;
-      if (!open && window.gsap && motionOK()) gsap.from(det, { height: 0, opacity: 0, duration: 0.32, ease: "power2.out", clearProps: "height,opacity" });
-    });
+    ? "Ce que j'ai construit en dehors de DevUtils, puis les projets du cursus de 42. Le nombre de jours vient de mes commits quand le dépôt est sur cette machine."
+    : "What I built outside DevUtils, then projects from the 42 curriculum. The day count comes from my commits when the repository is on this machine.";
+  (C.projects || []).filter(function (x) { return shown(x.name); }).forEach(function (x) {
+    card($(x.group === "42" ? "pj-42" : "pj-own"), x, x.name, "", FR ? x.fr : x.en);
   });
-  var more = $("more");
-  if (PR.length > SHOWN) {
-    more.hidden = false;
-    more.textContent = FR ? "Afficher les " + (PR.length - SHOWN) + " autres projets" : "Show the other " + (PR.length - SHOWN) + " projects";
-    more.addEventListener("click", function () {
-      var rows = spans.querySelectorAll(".span-row");
-      for (var r = SHOWN; r < rows.length; r++) rows[r].hidden = false;
-      more.hidden = true;
-      var first = rows[SHOWN] && rows[SHOWN].querySelector("button");
-      if (first) first.focus();
-    });
-  }
+
+  /* ------------------------------------------------------------------ books */
+  (C.books || []).forEach(function (b) { var li = el("li", {}, $("books")); el("cite", { text: b[0] }, li); el("span", { text: b[1] }, li); });
 
   /* ------------------------------------------------------------------ tools */
   var models = Object.keys((P.agents || {}).models || {}).filter(function (m) { return m.charAt(0) !== "<"; }).slice(0, 3);
@@ -502,23 +490,11 @@
    [n(T.gemini_prompts + (T.chatgpt_prompts || 0)), FR ? "questions à des assistants web" : "questions to web assistants"]
   ].forEach(function (f) { el("dt", { text: f[0] }, $("agents")); el("dd", { text: f[1] }, $("agents")); });
   if (models.length) el("p", { class: "models", text: (FR ? "Modèles les plus utilisés : " : "Most used models: ") + models.join(", ") + "." }, $("agents").parentNode);
-  ((P.learning || {}).doc_domains || []).slice(0, 10).forEach(function (d) {
+  ((P.learning || {}).doc_domains || []).filter(function (d) { return shown(d.name); }).slice(0, 10).forEach(function (d) {
     var li = el("li", {}, $("domains")); el("span", { text: d.name }, li); el("span", { text: pl(d.visits, FR ? "visite" : "visit", FR ? "visites" : "visits") }, li);
   });
-  ((P.learning || {}).channels || []).slice(0, 10).forEach(function (c) {
+  ((P.learning || {}).channels || []).filter(function (c) { return shown(c.name); }).slice(0, 10).forEach(function (c) {
     var li = el("li", {}, $("channels")); el("span", { text: c.name }, li); el("span", { text: pl(c.videos, FR ? "vidéo" : "video", FR ? "vidéos" : "videos") }, li);
-  });
-
-  /* ------------------------------------------------------------------ open source */
-  var OS = P.open_source || [];
-  if (!OS.length) { $("open-source").hidden = true; document.querySelector('nav a[href="#open-source"]').hidden = true; }
-  $("os-sum").textContent = FR ? pl(OS.length, "pull request fusionnée", "pull requests fusionnées") + " dans des projets tiers, d'après l'export de l'API GitHub."
-                               : pl(OS.length, "merged pull request", "merged pull requests") + " in third-party projects, from the GitHub API export.";
-  OS.slice().reverse().forEach(function (p) {
-    var li = el("li", {}, $("prs"));
-    el("span", { class: "pr-date", text: p.merged_at ? dayFmt.format(new Date(p.merged_at)) : "—" }, li);
-    var tt = el("span", { class: "pr-title", text: p.title || "PR #" + p.number }, li);
-    el("span", { class: "pr-repo", text: (p.repo || "") + " #" + p.number }, tt);
   });
 
   /* ------------------------------------------------------------------ method */
@@ -548,11 +524,5 @@
     gsap.timeline({ defaults: { ease: "power3.out" } })
       .from("#name", { y: 24, opacity: 0, duration: 0.7 })
       .from("#lede", { y: 12, opacity: 0, duration: 0.5 }, "-=0.4");
-    if (window.ScrollTrigger) {
-      gsap.from(spanBars.filter(function (b) { return !b.closest(".span-row").hidden; }), {
-        scaleX: 0, duration: 0.6, ease: "power2.out", stagger: 0.05,
-        scrollTrigger: { trigger: "#spans", start: "top 80%", once: true }
-      });
-    }
   });
 })();

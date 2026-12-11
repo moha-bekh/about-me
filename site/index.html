@@ -25,7 +25,7 @@
 <header class="top">
   <a class="who" href="#main" id="who"></a>
   <nav data-i18n-label="nav">
-    <a href="#moi" data-i18n="navMe"></a><a href="#heures" data-i18n="navHours"></a><a href="#ia" data-i18n="navAI"></a><a href="#connaissances" data-i18n="navKnow"></a><a href="#projets" data-i18n="navProjects"></a><a href="#outils" data-i18n="navTools"></a><a href="#open-source" data-i18n="navOS"></a>
+    <a href="#moi" data-i18n="navMe"></a><a href="#heures" data-i18n="navHours"></a><a href="#ia" data-i18n="navAI"></a><a href="#connaissances" data-i18n="navKnow"></a><a href="#devutils">DevUtils</a><a href="#projets" data-i18n="navProjects"></a><a href="#outils" data-i18n="navTools"></a>
   </nav>
   <div class="prefs">
     <button type="button" id="lang-btn"></button>
@@ -89,13 +89,23 @@
     </dialog>
   </section>
 
+  <section id="devutils" class="chapter" aria-labelledby="du-h">
+    <div class="chapter-head">
+      <h2 id="du-h">DevUtils</h2>
+      <p id="du-sum"></p>
+    </div>
+    <ul class="du-list" id="du-list"></ul>
+  </section>
+
   <section id="projets" class="chapter" aria-labelledby="projets-h">
     <div class="chapter-head">
       <h2 id="projets-h" data-i18n="projectsH"></h2>
       <p id="projets-sum"></p>
     </div>
-    <div class="spans" id="spans"></div>
-    <button class="more" id="more" type="button" hidden></button>
+    <h3 class="pj-group" data-i18n="pjOwn"></h3>
+    <ul class="pj-list" id="pj-own"></ul>
+    <h3 class="pj-group" data-i18n="pj42"></h3>
+    <ul class="pj-list" id="pj-42"></ul>
   </section>
 
   <section id="outils" class="chapter" aria-labelledby="outils-h">
@@ -104,6 +114,10 @@
       <p data-i18n="toolsSum"></p>
     </div>
     <div class="tools">
+      <div class="tool-block">
+        <h3 data-i18n="booksH"></h3>
+        <ul class="books" id="books"></ul>
+      </div>
       <div class="tool-block">
         <h3 data-i18n="agentsH"></h3>
         <dl class="facts" id="agents"></dl>
@@ -119,13 +133,6 @@
     </div>
   </section>
 
-  <section id="open-source" class="chapter" aria-labelledby="os-h">
-    <div class="chapter-head">
-      <h2 id="os-h">Open source</h2>
-      <p id="os-sum"></p>
-    </div>
-    <ol class="prs" id="prs"></ol>
-  </section>
 </main>
 
 <footer class="method">
@@ -136,6 +143,7 @@
 </footer>
 
 <script src="profile.data.js"></script>
+<script src="content.js"></script>
 <script src="vendor/gsap.js"></script>
 <script src="vendor/ScrollTrigger.min.js"></script>
 <script src="app.js"></script>

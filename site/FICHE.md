@@ -59,3 +59,18 @@
 - Noms de projets non filtrés hors `high_sensitivity_paths` : à valider (`profile.hidden_projects`,
   `profile.rename_projects` dans config.json) avant toute publication.
 - Phrase d'accroche générée : à remplacer par `profile.headline`.
+
+## Itération 2 — heures investies et carte des connaissances (11 décembre 2026)
+
+- Demande : montrer les heures investies (école + vidéos) et un graphe des notions apprises / pratiquées.
+- Données : présence 42 importée depuis l'export xlsx du tableau de bord (lecture du xlsx ajoutée à
+  `import-42-attendance`, 0 écart avec les totaux journaliers) ; temps de vidéo **estimé** (Takeout ne donne pas
+  les durées) : écart avec la vue suivante plafonné à 45 min, affiché avec sa fourchette.
+- Carte : ~40 notions (`collector/knowledge.py`), une ligne par domaine, position horizontale = équilibre
+  appris / pratiqué, taille = volume ; liens de co-occurrence affichés seulement pour la notion choisie ;
+  panneau de détail (sources, premier mois appris / pratiqué, délai, projets) ; tableau de repli complet.
+- Itérations après captures : nuage force-directed illisible → lignes par domaine ; libellés alternés
+  au-dessus / en dessous ; liens masqués hors sélection ; graduations des heures arrondies ; débordement mobile
+  corrigé (`min-width: 0` sur la grille).
+- Limites : correspondance par mots-clés (faux positifs / négatifs possibles) ; les questions à Gemini pèsent
+  lourd dans « appris » ; le temps de code n'est pas mesuré.

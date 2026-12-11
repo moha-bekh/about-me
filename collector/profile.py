@@ -97,6 +97,7 @@ def build_profile(data_root: str, cfg: dict | None = None) -> dict:
     seen_commits, days = set(), set()
     totals = collections.Counter()
     sources = []
+    repo_project, hidden_ids = {}, set()
 
     # ---------------------------------------------------------------- git (every machine)
     machines = sorted(d for d in glob.glob(os.path.join(data_root, "m-*")) if os.path.isfile(os.path.join(d, "manifest.json")))
@@ -113,10 +114,13 @@ def build_profile(data_root: str, cfg: dict | None = None) -> dict:
             if r.get("vendored") or r.get("category") == "third_party_vendored":
                 continue
             pname = rename.get(names[r["id"]], names[r["id"]])
+            repo_project[r["id"]] = pname
             if names[r["id"]] in hidden or pname in hidden:
+                hidden_ids.add(r["id"])
                 continue
             if any(x in (r.get("path") or "") for x in sensitive):   # config high_sensitivity_paths: never shown
                 auto_hidden.add(pname)
+                hidden_ids.add(r["id"])
                 continue
             for c in _jsonl(os.path.join(r["_dir"], "commits.jsonl")):
                 if c.get("authored_by_user") != "confirmed" or c.get("hash") in seen_commits:
@@ -283,8 +287,14 @@ def build_profile(data_root: str, cfg: dict | None = None) -> dict:
     totals["projects"] = len(proj_rows)
     first = min((p["first"] for p in proj_rows if p["first"]), default=None)
     last = max((p["last"] for p in proj_rows if p["last"]), default=None)
+    from .knowledge import build_knowledge, school_time, video_time
+    knowledge = build_knowledge(data_root, machines, repo_project, hidden_ids)
+    time_invested = {"school": school_time(data_root), "videos": video_time(data_root)}
+    if time_invested["school"]:
+        sources.append("import:42-attendance")
     names = cfg.get("identity_names") or []
     return {
+        "knowledge": knowledge, "time": time_invested,
         "schema": "about-me/profile/1", "schema_version": SCHEMA_VERSION, "collector_version": __version__,
         "generated_at": iso(now()), "sources": sorted(set(sources)),
         "person": {"name": pcfg.get("name") or next((n for n in names if " " in n), names[0] if names else None),

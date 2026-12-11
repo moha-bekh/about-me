@@ -51,9 +51,10 @@
   $("name").textContent = person.name || person.handle || "about-me";
   var agentPrompts = (T.claude_prompts || 0) + (T.codex_prompts || 0);
   $("lede").textContent = person.headline ||
-    ("Je construis des outils système : traceurs, noyaux, bancs de mesure. Depuis juillet 2026, " +
-     plural(T.commits, "commit", "commits") + " sur " + plural(T.projects, "projet", "projets") + ", " +
-     plural(agentPrompts, "consigne", "consignes") + " données à des agents de code, et ce qui reste de mes lectures. Tout est mesuré, rien n'est déclaré.");
+    ("Je construis des outils système : traceurs, noyaux, bancs de mesure. " +
+     (((P.time || {}).school || {}).hours ? n(P.time.school.hours) + " heures sur le campus de 42, " : "") +
+     (((P.time || {}).videos || {}).hours_mid ? "environ " + n(P.time.videos.hours_mid) + " heures de vidéos techniques, " : "") +
+     plural(T.commits, "commit", "commits") + " sur " + plural(T.projects, "projet", "projets") + " depuis juillet 2026. Tout ce qui suit est mesuré à partir de mes propres historiques.");
 
   /* ------------------------------------------------------------------ trace (hero) */
   var ALL = P.months || [];
@@ -129,6 +130,168 @@
   var peak = M.reduce(function (b, m, i) { return m.commits > M[b].commits ? i : b; }, 0);
   $("trace-table").appendChild(table(["Mois", "Commits", "Prompts agents", "Prompts web", "Vidéos tech.", "Pages de doc"],
     M.map(function (m) { return [mLabel(m.month), n(m.commits), n(m.agent_prompts), n(m.chat_prompts), n(m.videos_technical), n(m.docs_visits)]; })));
+
+  /* ------------------------------------------------------------------ time invested */
+  var TI = P.time || {}, SC = TI.school || {}, VI = TI.videos || {};
+  var ledger = $("ledger");
+  function ledgerRow(label, big, unit, note) {
+    var d = el("div", {}, ledger);
+    el("dt", { text: label }, d);
+    var dd = el("dd", {}, d);
+    var h = el("span", { class: "h", text: big }, dd);
+    el("small", { text: " " + unit }, h);
+    if (note) el("span", { class: "note", text: note }, dd);
+  }
+  if (SC.hours) ledgerRow("École 42, présence sur le campus", n(SC.hours), "h", n(SC.days_present) + " jours badgés, du " +
+    Object.keys(SC.months)[0].replace(/(\d{4})-(\d{2})/, "$2/$1") + " au " + Object.keys(SC.months).slice(-1)[0].replace(/(\d{4})-(\d{2})/, "$2/$1"));
+  if (VI.hours_mid) ledgerRow("Vidéos techniques regardées", "≈ " + n(VI.hours_mid), "h",
+    "fourchette " + n(VI.hours_low) + " à " + n(VI.hours_high) + " h, sur " + n(VI.technical_views) + " vidéos");
+  if (SC.hours || VI.hours_mid) ledgerRow("Total", "≈ " + n((SC.hours || 0) + (VI.hours_mid || 0)), "h",
+    "hors temps de code, que l'historique ne mesure pas");
+  $("heures-sum").textContent = (SC.hours ? "La présence à 42 est mesurée au badge : c'est du temps sur place, pas forcément du temps d'étude. " : "Aucune donnée de présence 42 importée. ") +
+    (VI.hours_mid ? "Google ne fournit pas la durée des vidéos : le temps est estimé à partir de l'écart avec la vidéo suivante, plafonné à " + n(VI.cap_minutes) + " min." : "");
+  var hm = Object.keys(SC.months || {}).concat(Object.keys(VI.months || {})).sort();
+  if (hm.length) {
+    var hMonths = [], c0 = mDate(hm[0]), c1 = mDate(hm[hm.length - 1]);
+    for (var dd = new Date(c0); dd <= c1; dd.setUTCMonth(dd.getUTCMonth() + 1)) hMonths.push(dd.toISOString().slice(0, 7));
+    var HW = 1200, HH = 260, HB = 28, HLft = 44;
+    var hv = hMonths.map(function (m) { return [(SC.months || {})[m] || 0, (VI.months || {})[m] || 0]; });
+    var hmax = Math.max.apply(null, hv.map(function (v) { return v[0] + v[1]; }).concat([1]));
+    var tick = [25, 50, 100, 200, 250, 500].find(function (t) { return hmax / t <= 5; }) || 1000;
+    var top = Math.ceil(hmax / tick) * tick;
+    var hstep = (HW - HLft) / hMonths.length;
+    var hsvg = el("svg", { viewBox: "0 0 " + HW + " " + (HH + HB), "aria-hidden": "true", focusable: "false" }, $("hours-chart"), true);
+    for (var g = 0; g <= top; g += tick) {
+      var gy = 12 + (HH - 12) - g / top * (HH - 12);
+      el("line", { x1: HLft, x2: HW, y1: gy + 0.5, y2: gy + 0.5, stroke: "#b9c3ca" }, hsvg, true);
+      el("text", { x: 0, y: gy + 4, text: n(g) + " h" }, hsvg, true);
+    }
+    var hbars = [];
+    hMonths.forEach(function (m, i) {
+      var x = HLft + i * hstep + hstep * 0.18, w = hstep * 0.64;
+      var hs = hv[i][0] / top * (HH - 12), hvid = hv[i][1] / top * (HH - 12);
+      var gr = el("g", {}, hsvg, true);
+      if (hs) hbars.push(el("rect", { class: "bar-school", x: x, y: HH - hs, width: w, height: hs }, gr, true));
+      if (hvid) hbars.push(el("rect", { class: "bar-video", x: x, y: HH - hs - hvid, width: w, height: hvid }, gr, true));
+      el("title", { text: mLabel(m) + " : " + n(hv[i][0]) + " h à 42, ≈ " + n(hv[i][1]) + " h de vidéos" }, gr, true);
+      if (i % 2 === 0 || hMonths.length < 10) el("text", { x: x, y: HH + 18, text: m.slice(5) === "01" || i === 0 ? m.slice(0, 4) : monthShort.format(mDate(m)) }, hsvg, true);
+    });
+    $("hours-table").appendChild(table(["Mois", "École 42 (h)", "Vidéos techniques (h, estimation)"],
+      hMonths.map(function (m, i) { return [mLabel(m), n(hv[i][0]), n(hv[i][1])]; })));
+  }
+
+  /* ------------------------------------------------------------------ knowledge map */
+  var K = P.knowledge || { nodes: [], edges: [] };
+  var KN = K.nodes.slice(0, 40), byId = {};
+  KN.forEach(function (k) { byId[k.id] = k; });
+  var KE = K.edges.filter(function (e) { return byId[e.a] && byId[e.b]; });
+  var srcName = { videos: "vidéos", searches: "recherches", docs: "pages de doc", questions: "questions à un assistant",
+                  commits: "commits", agent_prompts: "consignes à un agent" };
+  var learnedOnly = KN.filter(function (k) { return k.balance < 0.2; }).map(function (k) { return k.label; });
+  var practicedMost = KN.filter(function (k) { return k.balance > 0.8; }).map(function (k) { return k.label; });
+  $("km-sum").textContent = KN.length + " notions repérées dans ce que j'ai regardé, cherché, lu et demandé (appris) et dans mes commits et consignes aux agents (pratiqué). " +
+    "La position horizontale donne l'équilibre, la taille le volume. Choisissez une notion pour voir le détail.";
+  /* rows = domains, x = balance between learned (left) and practised (right) */
+  var groups = [];
+  KN.forEach(function (k) { if (groups.indexOf(k.group) < 0) groups.push(k.group); });
+  var ROW = 78, GW = 1000, LBL = 150, PAD = 30, GH = groups.length * ROW + 20;
+  var maxV = Math.max.apply(null, KN.map(function (k) { return k.learn_share + k.practice_share; }).concat([0.0001]));
+  KN.forEach(function (k) {
+    k.r = 5 + Math.sqrt((k.learn_share + k.practice_share) / maxV) * 15;
+    k.tx = LBL + PAD + k.balance * (GW - LBL - 2 * PAD);
+    k.ty = 10 + groups.indexOf(k.group) * ROW + ROW / 2;
+    k.x = k.tx; k.y = k.ty;
+  });
+  for (var it = 0; it < 300; it++) {
+    for (var p1 = 0; p1 < KN.length; p1++) {
+      var a2 = KN[p1];
+      for (var p2 = p1 + 1; p2 < KN.length; p2++) {
+        var b2 = KN[p2], dx = b2.x - a2.x, dy2 = b2.y - a2.y, dist = Math.sqrt(dx * dx + dy2 * dy2) || 0.01,
+            min = a2.r + b2.r + 4;
+        if (dist < min) {
+          var push = (min - dist) / dist * 0.5;
+          a2.x -= dx * push; b2.x += dx * push; a2.y -= dy2 * push * 0.6; b2.y += dy2 * push * 0.6;
+        }
+      }
+    }
+    KN.forEach(function (k) {
+      k.x += (k.tx - k.x) * 0.05;
+      k.y += (k.ty - k.y) * 0.12;
+      k.x = Math.max(LBL + k.r, Math.min(GW - k.r - 4, k.x));
+    });
+  }
+  /* labels alternate above / below along each row so neighbours do not overwrite each other */
+  groups.forEach(function (gname) {
+    KN.filter(function (k) { return k.group === gname; }).sort(function (a, b) { return a.x - b.x; })
+      .forEach(function (k, j) { k.labelUp = j % 2 === 1; });
+  });
+  var mix = function (t) {   /* teal (learned) -> cobalt (practised) */
+    var A = [15, 123, 108], B = [31, 79, 209];
+    return "rgb(" + A.map(function (v, i) { return Math.round(v + (B[i] - v) * t); }).join(",") + ")";
+  };
+  var ksvg = el("svg", { viewBox: "0 0 " + GW + " " + GH, role: "group", "aria-label": "Carte des notions" }, $("km-svg"), true);
+  groups.forEach(function (gname, gi) {
+    var y0 = 10 + gi * ROW;
+    if (gi % 2 === 0) el("rect", { x: 0, y: y0, width: GW, height: ROW, fill: "#dfe5e8", opacity: 0.55 }, ksvg, true);
+    el("text", { x: 4, y: y0 + ROW / 2 + 4, text: gname, "font-size": 12, fill: "#3c4a57", "font-weight": 700 }, ksvg, true);
+  });
+  var midX = LBL + PAD + 0.5 * (GW - LBL - 2 * PAD);
+  el("line", { x1: midX, x2: midX, y1: 6, y2: GH - 6, stroke: "#8a96a1", "stroke-dasharray": "3 5" }, ksvg, true);
+  var edgeEls = KE.map(function (e) {
+    return { e: e, el: el("line", { class: "km-edge", x1: byId[e.a].x, y1: byId[e.a].y, x2: byId[e.b].x, y2: byId[e.b].y,
+                                    "stroke-width": 0.6 + Math.min(e.weight, 60) / 60 * 3 }, ksvg, true) };
+  });
+  var nodeEls = {};
+  KN.forEach(function (k, i) {
+    var g = el("g", { class: "km-node", tabindex: "0", role: "button", "aria-pressed": "false",
+                      "aria-label": k.label + " : appris " + n(k.learn) + ", pratiqué " + n(k.practice) }, ksvg, true);
+    el("circle", { cx: k.x, cy: k.y, r: k.r, fill: mix(k.balance) }, g, true);
+    var up = k.labelUp;
+    var lx = Math.max(LBL + 30, Math.min(GW - 40, k.x));
+    el("text", { x: lx, y: up ? k.y - k.r - 5 : k.y + k.r + 13, text: k.label, "text-anchor": "middle" }, g, true);
+    g.addEventListener("click", function () { select(k.id); });
+    g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(k.id); } });
+    nodeEls[k.id] = g;
+  });
+  function select(id) {
+    var k = byId[id];
+    var nb = {}; nb[id] = 1;
+    edgeEls.forEach(function (x) {
+      var on = x.e.a === id || x.e.b === id;
+      x.el.classList.toggle("on", on);
+      if (on) { nb[x.e.a] = 1; nb[x.e.b] = 1; }
+    });
+    Object.keys(nodeEls).forEach(function (j) {
+      nodeEls[j].classList.toggle("dim", !nb[j]);
+      nodeEls[j].classList.toggle("sel", j === id);
+      nodeEls[j].setAttribute("aria-pressed", String(j === id));
+    });
+    var pn = $("km-panel");
+    pn.innerHTML = "";
+    el("h3", { text: k.label }, pn);
+    el("p", { class: "grp", text: k.group }, pn);
+    var sp = el("div", { class: "split", "aria-hidden": "true" }, pn);
+    el("span", { style: "width:" + (100 - k.balance * 100) + "%" }, sp);
+    el("span", { style: "width:" + (k.balance * 100) + "%" }, sp);
+    el("p", { text: k.balance < 0.35 ? "Surtout appris." : k.balance > 0.65 ? "Surtout pratiqué." : "Appris et pratiqué." }, pn);
+    el("p", { class: "sub", text: "Appris : " + n(k.learn) }, pn);
+    var dl1 = el("dl", {}, pn);
+    ["videos", "searches", "docs", "questions"].forEach(function (s) { if (k.sources[s]) pair(dl1, srcName[s], n(k.sources[s])); });
+    el("p", { class: "sub", text: "Pratiqué : " + n(k.practice) }, pn);
+    var dl2 = el("dl", {}, pn);
+    ["commits", "agent_prompts"].forEach(function (s) { if (k.sources[s]) pair(dl2, srcName[s], n(k.sources[s])); });
+    var story = k.first_learned && k.first_practiced ?
+      "Première trace d'apprentissage en " + mLabel(k.first_learned) + ", première pratique en " + mLabel(k.first_practiced) +
+      (k.months_learn_to_practice > 0 ? ", " + plural(k.months_learn_to_practice, "mois", "mois") + " plus tard." :
+       k.months_learn_to_practice < 0 ? " : pratiqué avant d'être étudié." : ", le même mois.") :
+      k.first_learned ? "Appris depuis " + mLabel(k.first_learned) + ", pas encore pratiqué." : "Pratiqué depuis " + mLabel(k.first_practiced) + ".";
+    el("p", { class: "story", text: story }, pn);
+    if (k.projects.length) el("p", { text: "Projets : " + k.projects.map(function (p) { return p.name + " (" + n(p.commits) + ")"; }).join(", ") + "." }, pn);
+  }
+  if (KN.length) select(KN[0].id);
+  $("km-table").appendChild(table(["Notion", "Domaine", "Appris", "Pratiqué", "Équilibre", "Appris depuis", "Pratiqué depuis"],
+    KN.map(function (k) { return [k.label, k.group, n(k.learn), n(k.practice), Math.round(k.balance * 100) + " % pratique",
+                                  k.first_learned ? mLabel(k.first_learned) : "—", k.first_practiced ? mLabel(k.first_practiced) : "—"]; })));
 
   /* ------------------------------------------------------------------ rhythm heatmap */
   var R = (P.rhythm && P.rhythm.commits) || [];
@@ -294,6 +457,7 @@
   progress();
 
   /* ------------------------------------------------------------------ motion: one load sequence + project reveal */
+  function hbarsAll() { return Array.prototype.slice.call(document.querySelectorAll("#hours-chart rect")); }
   function motionOK() { return !matchMedia("(prefers-reduced-motion: reduce)").matches; }
   setCursor(peak);
   if (!window.gsap) return;
@@ -307,6 +471,11 @@
                     stagger: { each: 0.012, from: "start" } }, "-=0.2")
       .from(cursor, { opacity: 0, duration: 0.3 });
     if (window.ScrollTrigger) {
+      gsap.from(".km-node circle", { scale: 0, transformOrigin: "50% 50%", transformBox: "fill-box", duration: 0.5,
+        ease: "back.out(1.4)", stagger: { each: 0.015, from: "start" },
+        scrollTrigger: { trigger: "#km-svg", start: "top 80%", once: true } });
+      gsap.from(hbarsAll(), { scaleY: 0, transformOrigin: "50% 100%", transformBox: "fill-box", duration: 0.45, ease: "power2.out",
+        stagger: 0.02, scrollTrigger: { trigger: "#hours-chart", start: "top 85%", once: true } });
       gsap.from(spanBars.filter(function (b) { return !b.closest(".span-row").hidden; }), {
         scaleX: 0, duration: 0.6, ease: "power2.out", stagger: 0.05,
         scrollTrigger: { trigger: "#spans", start: "top 80%", once: true }

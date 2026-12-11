@@ -97,6 +97,7 @@ python3 -m collector import-42-attendance ~/Downloads/<dir>/me.json [dashboard.x
 ```
 
 - Measures badge presence on campus (building access control): not cluster logtime, not work time.
+- The dashboard's `.xlsx` export (sheets Monthly / Daily / Entries) is parsed like the API JSON; give either or both.
 - Hours per day are recomputed from sessions (exact duplicates removed, overlaps merged, cut at local midnight)
   and checked against the API's daily totals. ISO durations in months/years are never converted (ambiguous).
 - Output: `<data-root>/imports/42-attendance/<account-id>/raw/42/{sessions,daily,monthly}.jsonl`.
@@ -150,4 +151,7 @@ python3 -m collector profile
   documentation-domain names, merged public PRs). Never prompts, messages, URLs, page titles, commit subjects or paths.
 - Projects under `high_sensitivity_paths` are never shown. Optional `profile` key in config.json:
   `{"name", "handle", "headline", "location", "links", "hidden_projects": [...], "rename_projects": {"old": "new"}}`.
+- Also: time invested (42 presence hours; technical-video hours *estimated* from gaps between views, as a range,
+  since Takeout has no durations) and a knowledge map: ~40 notions matched in what was watched, searched, read and
+  asked (learned) and in commits and coding-agent prompts (practised) — counts, first months and projects only.
 - The page (`site/` in this repository) is a local draft: review it before publishing anything.

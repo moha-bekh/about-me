@@ -2,7 +2,8 @@
 
 Input: the JSON returned by /api/v1/attendance/attendance/me?start=…&end=…&includeEntries=true
        ({daily: [...], monthly: [...], entries: [{source, begin_at, end_at}], total_*}), optionally the
-       dashboard's .xlsx export (kept byte-exact, not parsed: same data, shorter period).
+       dashboard's .xlsx export (sheets Monthly / Daily / Entries, durations like "6h 49m 53s"): parsed into the same
+       structure; both can be given, sessions are deduplicated.
 What it measures: badge-based presence on campus (source e.g. "sipass" = building access control) — NOT
 logtime on a cluster computer, NOT work or study time.
 
@@ -53,6 +54,70 @@ def _split_by_local_day(b: dt.datetime, e: dt.datetime):
         cur = end
 
 
+_HMS = re.compile(r"^\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+(?:\.\d+)?)s)?\s*$")
+
+
+def hms_to_iso(s: str) -> str | None:
+    """Dashboard duration '6h 49m 53s' -> ISO 'PT6H49M53S' (the API's format)."""
+    m = _HMS.match(s or "")
+    if not m or not any(m.groups()):
+        return None
+    h, mi, sec = m.groups()
+    return f"PT{int(h or 0)}H{int(mi or 0)}M{sec or 0}S"
+
+
+def parse_xlsx(data: bytes) -> dict:
+    """Dashboard export (sheets Monthly / Daily / Entries) -> the API response structure. Standard library only."""
+    import io
+    z = zipfile.ZipFile(io.BytesIO(data))
+    names = z.namelist()
+    shared = []
+    if "xl/sharedStrings.xml" in names:
+        for si in re.findall(r"<si>(.*?)</si>", z.read("xl/sharedStrings.xml").decode("utf-8"), re.S):
+            shared.append("".join(re.findall(r"<t[^>]*>(.*?)</t>", si, re.S)))
+    rels = dict(re.findall(r'Id="([^"]+)"[^>]*Target="([^"]+)"', z.read("xl/_rels/workbook.xml.rels").decode("utf-8")))
+    import html as htmllib
+    sheets = {}
+    for name, rid in re.findall(r'<sheet [^>]*name="([^"]+)"[^>]*r:id="([^"]+)"', z.read("xl/workbook.xml").decode("utf-8")):
+        target = rels.get(rid, "")
+        path = "xl/" + target.lstrip("/").replace("xl/", "", 1) if not target.startswith("xl/") else target
+        rows = []
+        for row in re.findall(r"<row[^>]*>(.*?)</row>", z.read(path).decode("utf-8"), re.S):
+            cells = {}
+            for col, attrs, body in re.findall(r'<c r="([A-Z]+)\d+"([^>]*?)(?:/>|>(.*?)</c>)', row, re.S):
+                v = re.search(r"<v>(.*?)</v>", body or "", re.S)
+                t = re.search(r"<t[^>]*>(.*?)</t>", body or "", re.S)
+                if 't="s"' in attrs and v:
+                    val = shared[int(v.group(1))]
+                elif 't="inlineStr"' in attrs and t:
+                    val = t.group(1)
+                else:
+                    val = v.group(1) if v else ""
+                cells[col] = htmllib.unescape(val)
+            rows.append([cells[k] for k in sorted(cells, key=lambda c: (len(c), c))])
+        sheets[name.lower()] = rows
+
+    def table(name):
+        rows = sheets.get(name) or []
+        if not rows:
+            return []
+        head = [h.strip().lower().replace("-", "_").replace(" ", "_") for h in rows[0]]
+        return [dict(zip(head, r)) for r in rows[1:] if any(r)]
+    out = {"daily": [], "monthly": [], "entries": []}
+    for r in table("daily"):
+        out["daily"].append({"date": r.get("date"), "day": r.get("day"),
+                             "total_attendance": hms_to_iso(r.get("total_attendance")),
+                             "total_on_site_attendance": hms_to_iso(r.get("total_on_site_attendance")),
+                             "total_off_site_attendance": hms_to_iso(r.get("total_off_site_attendance"))})
+    for r in table("monthly"):
+        out["monthly"].append({"month": r.get("month"), "total_attendance": hms_to_iso(r.get("total_attendance"))})
+    for r in table("entries"):
+        out["entries"].append({"source": r.get("source"), "begin_at": r.get("begin_at"), "end_at": r.get("end_at") or None})
+    if not out["entries"] and not out["daily"]:
+        raise ValueError("xlsx without Daily / Entries sheets (not a 42 dashboard export)")
+    return out
+
+
 def parse_attendance(data: bytes) -> dict:
     d = json.loads(data)
     if not isinstance(d, dict) or "entries" not in d or "daily" not in d:
@@ -73,18 +138,14 @@ def import_42_attendance(files: list[str], data_root: str, login: str, dry_run: 
         seen.add(h)
         st.keep_native(p)
         name = os.path.basename(p)
-        if p.lower().endswith(".xlsx"):
-            with zipfile.ZipFile(p) as z:
-                inputs.append({"file": name, "kind": "xlsx", "sheets": len([n for n in z.namelist() if n.startswith("xl/worksheets/")]),
-                               "parsed": False, "note": "dashboard export: same data as the API JSON; preserved, not parsed"})
-            continue
+        is_xlsx = p.lower().endswith(".xlsx")
         try:
             with open(p, "rb") as f:
-                d = parse_attendance(f.read())
+                d = parse_xlsx(f.read()) if is_xlsx else parse_attendance(f.read())
         except Exception as e:
             warnings.append(f"{name}: {type(e).__name__}: {str(e)[:120]}")
             continue
-        inputs.append({"file": name, "kind": "api-json", "daily": len(d.get("daily") or []), "entries": len(d.get("entries") or []),
+        inputs.append({"file": name, "kind": "dashboard-xlsx" if is_xlsx else "api-json", "daily": len(d.get("daily") or []), "entries": len(d.get("entries") or []),
                        "monthly": len(d.get("monthly") or [])})
         for e in d.get("entries") or []:
             key = (e.get("source"), e.get("begin_at"), e.get("end_at"))
@@ -183,7 +244,7 @@ def import_42_attendance(files: list[str], data_root: str, login: str, dry_run: 
         "", "## Limites\n",
         "- Présence physique badgée ≠ temps de travail ou d'apprentissage ; un oubli de badge de sortie fausse la session.",
         "- Les durées ISO en mois/années (totaux globaux de l'API) ne sont pas converties : ambiguës.",
-        "- L'export .xlsx est conservé tel quel mais non analysé (mêmes données, période plus courte)."]) + "\n"
+        "- L'export .xlsx du tableau de bord est lu comme la réponse de l'API (mêmes champs) ; copie conservée telle quelle."]) + "\n"
     st.finalize(summary, md)
     summary["data_dir"] = st.base
     return summary

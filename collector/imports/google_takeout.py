@@ -1,8 +1,9 @@
 """Google Takeout importer.
 
 Handled now:
-  * YouTube: watch / search history (JSON), subscriptions, playlists (CSV)
-  * "My Activity" in JSON format, any product (Gemini Apps, Search, Chrome, YouTube…)
+  * YouTube: watch / search history (JSON or HTML), subscriptions, playlists (CSV)
+  * "My Activity", any product (Gemini Apps, Search, Chrome, YouTube…), JSON or HTML (French / English exports).
+    When a product is exported in both formats, JSON wins.
 Everything else in the archive is inventoried (path, size) and preserved inside the byte-exact zip copy.
 
 Privacy:
@@ -17,7 +18,9 @@ from __future__ import annotations
 
 import collections
 import csv
+import datetime as dt
 import hashlib
+import html as htmllib
 import io
 import json
 import os
@@ -91,7 +94,7 @@ def account_id(email: str) -> str:
 
 _WATCH_PREFIX = re.compile(r"^(Vous avez regardé|Watched|A regardé|Has visto|Hai guardato|Angesehen:)\s*", re.I)
 _SEARCH_PREFIX = re.compile(r"^(Vous avez recherché|Searched for|Recherché|Has buscado|Hai cercato|Gesucht:)\s*", re.I)
-_PROMPT_PREFIX = re.compile(r"^(Requête envoyée\s*:|Prompted|Vous avez demandé\s*:?)\s*", re.I)
+_PROMPT_PREFIX = re.compile(r"^(Requête envoyée\s*:|Prompt\s*:|Prompted|Vous avez demandé\s*:?)\s*", re.I)
 
 
 def _is_ad(item: dict) -> bool:
@@ -152,6 +155,120 @@ def parse_activity_json(data: bytes, kind: str) -> list[dict]:
     return out
 
 
+# ------------------------------------------------------------------ HTML exports (outer-cell / content-cell layout)
+_CELL = re.compile(r'<div class="outer-cell[^"]*">(.*?)(?=<div class="outer-cell|\Z)', re.S)
+_HEADER = re.compile(r'<p class="mdl-typography--title">(.*?)</p>', re.S)
+_BODY = re.compile(r'<div class="content-cell[^"]*mdl-typography--body-1">(.*?)</div>', re.S)
+_CAPTION = re.compile(r'mdl-typography--caption">(.*?)</div>', re.S)
+_LINK = re.compile(r'<a href="([^"]*)"[^>]*>(.*?)</a>', re.S)
+_TAG = re.compile(r"<[^>]+>")
+_MONTHS = {m: i + 1 for i, ms in enumerate((("janv", "jan", "january", "janvier"), ("févr", "fevr", "feb", "february", "février"),
+                                             ("mars", "mar", "march"), ("avr", "apr", "april", "avril"), ("mai", "may"),
+                                             ("juin", "jun", "june"), ("juil", "jul", "july", "juillet"),
+                                             ("août", "aout", "aug", "august"), ("sept", "sep", "september", "septembre"),
+                                             ("oct", "october", "octobre"), ("nov", "november", "novembre"),
+                                             ("déc", "dec", "december", "décembre"))) for m in ms}
+_TZ = {"UTC": 0, "GMT": 0, "WET": 0, "WEST": 1, "BST": 1, "CET": 1, "CEST": 2, "EET": 2, "EEST": 3, "MSK": 3,
+       "EST": -5, "EDT": -4, "CST": -6, "CDT": -5, "MST": -7, "MDT": -6, "PST": -8, "PDT": -7, "JST": 9, "IST": 5.5}
+_DATE_FR = re.compile(r"^(\d{1,2}) ([^\W\d_]+)\.? (\d{4}), (\d{1,2}):(\d{2}):(\d{2}) ([A-Z]{2,5}|UTC[+-]\d{1,2})$")
+_DATE_EN = re.compile(r"^([A-Za-z]{3,9})\.? (\d{1,2}), (\d{4}), (\d{1,2}):(\d{2}):(\d{2}) ?(AM|PM)? ([A-Z]{2,5}|UTC[+-]\d{1,2})$")
+_ACTIONS = (("watched", re.compile(r"^(Vous avez regardé|Watched|A regardé)\b", re.I)),
+            ("searched", re.compile(r"^(Vous avez recherché|Searched for|Searched)\b", re.I)),
+            ("viewed", re.compile(r"^(Vous avez consulté|Viewed|Visited|Vous avez visité)\b", re.I)),
+            ("prompted", re.compile(r"^(Prompt\s*:|Prompted|Requête envoyée|Vous avez demandé)", re.I)))
+
+
+def _text(fragment: str) -> str:
+    return htmllib.unescape(_TAG.sub("", fragment)).replace("\xa0", " ").replace(" ", " ").strip()
+
+
+def parse_html_date(s: str) -> tuple[dt.datetime | None, str | None]:
+    """'7 nov. 2026, 16:40:44 CET' / 'Nov 7, 2026, 4:40:44 PM CET' -> (aware UTC datetime, zone label)."""
+    s = re.sub(r"\s+", " ", s.replace("\xa0", " ").replace(" ", " ")).strip()
+    m = _DATE_FR.match(s)
+    if m:
+        d, mon, y, hh, mm, ss, tz = m.groups()
+        ampm = None
+    else:
+        m = _DATE_EN.match(s)
+        if not m:
+            return None, None
+        mon, d, y, hh, mm, ss, ampm, tz = m.groups()
+    month = _MONTHS.get(mon.lower().rstrip("."))
+    if tz.startswith("UTC") and len(tz) > 3:
+        off = float(tz[3:])
+    else:
+        off = _TZ.get(tz)
+    if not month or off is None:
+        return None, tz
+    h = int(hh) % 12 + (12 if ampm == "PM" else 0) if ampm else int(hh)
+    try:
+        local = dt.datetime(int(y), month, int(d), h, int(mm), int(ss), tzinfo=dt.timezone(dt.timedelta(hours=off)))
+    except ValueError:
+        return None, tz
+    return local.astimezone(dt.timezone.utc), tz
+
+
+def parse_activity_html(data: bytes, kind: str) -> list[dict]:
+    """Normalise a My-Activity-style HTML export to the same records as parse_activity_json (+ action, time_zone)."""
+    try:
+        doc = data.decode("utf-8")
+    except UnicodeDecodeError:
+        doc = data.decode("latin-1")
+    out = []
+    for cell in _CELL.findall(doc):
+        hm, bm, cm = _HEADER.search(cell), _BODY.search(cell), _CAPTION.search(cell)
+        if not bm:
+            continue
+        segs = bm.group(1).split("<br>")
+        di, when, tz = None, None, None
+        for i, sg in enumerate(segs):
+            t, z = parse_html_date(_text(sg))
+            if t or z:
+                di, when, tz = i, t, z
+                break
+        pre = segs[:di] if di is not None else segs
+        after = [x for x in (segs[di + 1:] if di is not None else []) if _text(x)]
+        first = pre[0] if pre else ""
+        lm = _LINK.search(first)
+        lead = _text(first[:lm.start()] if lm else first)
+        action = next((a for a, rx in _ACTIONS if rx.match(lead)), "other")
+        title, url = (_text(lm.group(2)), htmllib.unescape(lm.group(1))) if lm else (_PROMPT_PREFIX.sub("", lead), None)
+        channel, extra = None, []
+        for sg in pre[1:]:
+            l2 = _LINK.fullmatch(sg.strip())
+            if l2 and channel is None and ("/channel/" in l2.group(1) or "/@" in l2.group(1) or "/user/" in l2.group(1)):
+                channel = _text(l2.group(2))
+            elif _text(sg):
+                extra.append(_text(sg))
+        if extra and action in ("prompted", "other"):
+            title = "\n".join([title] + extra)
+        caption = htmllib.unescape(cm.group(1)) if cm else ""
+        pm = re.search(r"<b>(?:Produits|Products)\s*:</b><br>(.*?)(?:<b>|$)", caption, re.S)
+        products = [_text(x) for x in pm.group(1).split("<br>") if _text(x)] if pm else []
+        rec = {"time": iso(when), "time_zone": tz, "header": _text(hm.group(1)) if hm else None,
+               "products": [p.replace(" ", "").strip() for p in products] or None,
+               "is_ad": bool(re.search(r"Google Ads|annonces Google", caption, re.I)), "kind": kind, "action": action,
+               "source_format": "html"}
+        if kind == "youtube_watch":
+            rec.update({"title": title, "video_id": _video_id(url), "channel": channel, "removed_video": not url,
+                        "url": url if action != "watched" else None})
+        elif kind == "youtube_search":
+            q = None
+            if url and action == "searched":
+                try:
+                    q = (urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("search_query") or [None])[0]
+                except Exception:
+                    q = None
+            rec.update({"query": (q or title) if action == "searched" else None,
+                        "title": title if action != "searched" else None, "video_id": _video_id(url)})
+        else:
+            rec.update({"title": _PROMPT_PREFIX.sub("", title) if action == "prompted" else title, "url": url,
+                        "subtitle": channel, "has_safe_html_answer": bool(after)})
+        out.append(rec)
+    return out
+
+
 def parse_csv(data: bytes) -> list[dict]:
     try:
         text = data.decode("utf-8-sig")
@@ -162,15 +279,17 @@ def parse_csv(data: bytes) -> list[dict]:
 
 # ---------------------------------------------------------------- classification of members
 def classify_member(name: str) -> str:
-    n = name.lower()
+    n = unicodedata.normalize("NFC", name).lower()
     if n.endswith("/"):
         return "dir"
     if "youtube" in n and ("watch-history.json" in n or "historique des vidéos regardées" in n and n.endswith(".json")):
         return "youtube_watch"
     if "youtube" in n and n.endswith(".json") and ("search-history" in n or "historique des recherches" in n):
         return "youtube_search"
-    if "youtube" in n and n.endswith(".html") and ("watch-history" in n or "historique" in n):
-        return "youtube_html_history"
+    if "youtube" in n and n.endswith(".html") and ("watch-history" in n or "vidéos regardées" in n):
+        return "youtube_watch_html"
+    if "youtube" in n and n.endswith(".html") and ("search-history" in n or "historique des recherches" in n):
+        return "youtube_search_html"
     if "youtube" in n and ("abonnements" in n or "subscriptions" in n) and n.endswith(".csv"):
         return "youtube_subscriptions"
     if "youtube" in n and "/playlists/" in n and n.endswith(".csv"):
@@ -180,7 +299,8 @@ def classify_member(name: str) -> str:
         return "personal_not_parsed"
     if ("mon activité" in n or "my activity" in n) and n.endswith(".json"):
         return "my_activity_json"
-    if ("mon activité" in n or "my activity" in n) and n.endswith(".html"):
+    if ("mon activité" in n or "my activity" in n) and n.rsplit("/", 1)[-1] in (
+            "monactivité.html", "myactivity.html", "mon activité.html", "my activity.html"):
         return "my_activity_html"
     if n.endswith("archive_browser.html"):
         return "takeout_index"
@@ -188,7 +308,7 @@ def classify_member(name: str) -> str:
 
 
 def _product_of(name: str) -> str:
-    parts = name.split("/")
+    parts = unicodedata.normalize("NFC", name).split("/")
     if len(parts) >= 3 and parts[1].lower() in ("mon activité", "my activity"):
         return parts[2]
     return parts[1] if len(parts) > 1 else "?"
@@ -208,7 +328,8 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
     agg = {"youtube_watch": [], "youtube_search": [], "my_activity": collections.defaultdict(list),
            "subscriptions": [], "playlists": []}
     warnings = []
-    html_only = set()
+    html_agg = {"youtube_watch": [], "youtube_search": [], "my_activity": collections.defaultdict(list)}
+    html_empty = set()
 
     def put(rel, data: bytes, transformation, scope, risk):
         if dry_run:
@@ -261,8 +382,18 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
                     rows = parse_csv(z.read(info))
                     agg["playlists"].append({"file": info.filename.split("/")[-1], "rows": len(rows)})
                     m["records"] = len(rows)
-                elif kind in ("my_activity_html", "youtube_html_history"):
-                    html_only.add(prod)  # warned below only if this product has no JSON history at all
+                elif kind in ("youtube_watch_html", "youtube_search_html"):
+                    recs = parse_activity_html(z.read(info), kind[:-5])
+                    html_agg[kind[:-5]] += recs
+                    m["records"] = len(recs)
+                    if not recs:
+                        html_empty.add(prod)
+                elif kind == "my_activity_html":
+                    recs = parse_activity_html(z.read(info), "my_activity")
+                    html_agg["my_activity"][prod] += recs
+                    m["records"] = len(recs)
+                    if not recs:
+                        html_empty.add(prod)
                 elif kind == "personal_not_parsed":
                     m["note"] = "personal content (messages / uploads / channel settings): preserved in the zip copy, not parsed"
                 elif info.filename.lower().endswith(".html") and info.file_size < 200:
@@ -270,9 +401,30 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
                 inv["members"].append(m)
         inventories.append(inv)
 
-    for prod in sorted(html_only - set(agg["my_activity"]) - ({"YouTube et YouTube Music", "YouTube and YouTube Music"}
-                                                                if agg["youtube_watch"] else set())):
-        warnings.append(f"{prod}: history exported in HTML only — re-export it in JSON format to parse it")
+    # HTML histories are used only where the same history has no JSON export (JSON carries more structure)
+    html_used = []
+    for k in ("youtube_watch", "youtube_search"):
+        if html_agg[k] and not agg[k]:
+            agg[k] = html_agg[k]
+            html_used.append(k)
+    for prod, recs in html_agg["my_activity"].items():
+        if recs and prod not in agg["my_activity"]:
+            agg["my_activity"][prod] = recs
+            html_used.append(f"my_activity/{prod}")
+    for prod in sorted(html_empty - set(agg["my_activity"]) - ({"YouTube et YouTube Music", "YouTube and YouTube Music"}
+                                                                 if agg["youtube_watch"] or agg["youtube_search"] else set())):
+        warnings.append(f"{prod}: HTML history with no recognised entry — re-export it in JSON format to parse it")
+    undated = sum(1 for k in ("youtube_watch", "youtube_search") for r in agg[k] if r.get("source_format") == "html"
+                  and not r.get("time")) + sum(1 for recs in agg["my_activity"].values() for r in recs
+                                               if r.get("source_format") == "html" and not r.get("time"))
+    summer_cet = sum(1 for recs in [agg["youtube_watch"], agg["youtube_search"]] + list(agg["my_activity"].values())
+                     for r in recs if r.get("time_zone") == "CET" and (r.get("time") or "")[5:7] in ("05", "06", "07", "08", "09"))
+    if summer_cet:
+        warnings.append(f"{summer_cet} HTML dates between May and September are labelled CET (not CEST): Google prints one "
+                        "zone label for the whole export; dates were converted with the printed label (UTC+1) — they may "
+                        "be 1 h off in summer")
+    if undated:
+        warnings.append(f"{undated} HTML entries without a recognised date (unknown format or time zone): kept, not dated")
     seen_products = {p for inv in inventories for p in inv["products"]}
     data_products = {p for inv in inventories for m in inv["members"] if m.get("records")
                      for p in [_product_of(m["member"])]}
@@ -288,7 +440,8 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
 
     # ------------------------------------------------------------------ YouTube
     summary = {"schema_version": SCHEMA_VERSION, "collector_version": __version__, "source": "google-takeout",
-               "account_id": aid, "imported_at": iso(now()), "dry_run": dry_run, "archives": len(all_zips), "new_archives": len(zips), "warnings": sorted(set(warnings))}
+               "account_id": aid, "imported_at": iso(now()), "dry_run": dry_run, "archives": len(all_zips), "new_archives": len(zips),
+               "html_histories_parsed": html_used, "warnings": sorted(set(warnings))}
 
     def act_of(recs):
         a = Activity()
@@ -297,13 +450,15 @@ def import_takeout(zips: list[str], data_root: str, account: str, dry_run: bool 
         return a.to_dict()
 
     w = [r for r in agg["youtube_watch"]]
-    w_user = [r for r in w if not r["is_ad"]]
+    w_user = [r for r in w if not r["is_ad"] and r.get("action", "watched") == "watched"]
+    w_viewed = [r for r in w if not r["is_ad"] and r.get("action") == "viewed"]
     w_tech = [r for r in w_user if is_technical(r.get("title"), r.get("channel"), extra_channels=extra_channels)]
     s = agg["youtube_search"]
-    s_user = [r for r in s if not r["is_ad"]]
+    s_user = [r for r in s if not r["is_ad"] and r.get("query")]
     s_tech = [r for r in s_user if is_technical(r.get("query"))]
     subs_tech = [r for r in agg["subscriptions"] if is_technical(_channel_title(r), extra_channels=extra_channels)]
-    yt = {"watch_records": len(w), "watch_ads_excluded": len(w) - len(w_user), "watch_user": len(w_user),
+    yt = {"watch_records": len(w), "watch_ads_excluded": sum(1 for r in w if r["is_ad"]), "watch_user": len(w_user),
+          "posts_viewed": len(w_viewed),
           "watch_technical": len(w_tech), "watch_removed_videos": sum(1 for r in w_user if r.get("removed_video")),
           "watch_activity": act_of(w_user), "watch_technical_activity": act_of(w_tech),
           "top_technical_channels": dict(collections.Counter(r["channel"] for r in w_tech if r.get("channel")).most_common(25)),

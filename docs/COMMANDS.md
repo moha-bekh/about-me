@@ -26,7 +26,7 @@ Output is limited to counts, paths and statuses — never the content of collect
 
 ```sh
 # 42 machine: small home quota -> data on a bigger volume you own (beware: goinfre is per-workstation and wiped)
-python3 -m collector collect --data-root /path/with/space/learning-engine-data
+python3 -m collector collect --data-root /path/with/space/about-me-data
 
 # refresh later
 git pull && python3 -m collector collect && python3 -m collector verify
@@ -43,13 +43,16 @@ python3 -m collector export
 ```sh
 python3 -m collector import-takeout ~/Downloads/<dir>/takeout-*.zip --account <google-address> --dry-run
 python3 -m collector import-takeout ~/Downloads/<dir>/takeout-*.zip --account <google-address>
-python3 -m collector verify --dir ~/learning-engine-data/imports/google-takeout/<account-id>
+python3 -m collector verify --dir <data-root>/imports/google-takeout/<account-id>
 ```
 
 - Zips are read in place (never extracted to disk, never modified) and copied byte-for-byte to `restricted/native/`.
 - Output: `<data-root>/imports/google-takeout/<account-id>/` (`account-id` = salted hash of the address).
-- Parsed: YouTube watch/search history (JSON), subscriptions, playlists; any "My Activity" product exported in JSON
-  (e.g. Gemini Apps). HTML-format histories are reported with a warning (re-export as JSON).
+- Parsed: YouTube watch/search history, subscriptions, playlists; any "My Activity" product (e.g. Gemini Apps).
+  Histories are read in JSON or HTML (French and English exports); when both exist, JSON wins.
+- HTML dates carry the zone label Google printed (e.g. `CET`); it is used for the UTC conversion. Google prints a single
+  label for a whole export, so summer dates labelled `CET` may be 1 h off: the report says how many.
+- YouTube "Vous avez consulté / Viewed" entries (community posts) are counted apart (`posts_viewed`), not as videos.
 - `raw/` keeps technical items only (heuristic) + daily counts; full normalised records go to `restricted/parsed/`.
   Ads are excluded; messages, uploaded videos and channel settings are never parsed.
 - Re-running is idempotent; importing new zips for the same account adds to the same directory.
@@ -61,7 +64,7 @@ python3 -m collector verify --dir ~/learning-engine-data/imports/google-takeout/
 ```sh
 python3 -m collector import-backup /Volumes/<disk>/backup/dev --label <name> --dry-run
 python3 -m collector import-backup /Volumes/<disk>/backup/dev --label <name> [--exclude rel/path] [--high-sensitivity rel/path]
-python3 -m collector verify --dir ~/learning-engine-data/imports/backups/<name>
+python3 -m collector verify --dir <data-root>/imports/backups/<name>
 ```
 
 - The backup root is treated as a pseudo-home: the `git` and `documents` adapters run on it unchanged (read only).
@@ -75,7 +78,7 @@ python3 -m collector verify --dir ~/learning-engine-data/imports/backups/<name>
 
 ```sh
 python3 -m collector import-chatgpt ~/Downloads/<dir>/<export>.zip --account <address> [--dry-run]
-python3 -m collector verify --dir ~/learning-engine-data/imports/chatgpt/<account-id>
+python3 -m collector verify --dir <data-root>/imports/chatgpt/<account-id>
 ```
 
 - Zip read in place, copied byte-exact to `restricted/native/` (attachments never extracted).
@@ -97,3 +100,41 @@ python3 -m collector import-42-attendance ~/Downloads/<dir>/me.json [dashboard.x
 - Hours per day are recomputed from sessions (exact duplicates removed, overlaps merged, cut at local midnight)
   and checked against the API's daily totals. ISO durations in months/years are never converted (ambiguous).
 - Output: `<data-root>/imports/42-attendance/<account-id>/raw/42/{sessions,daily,monthly}.jsonl`.
+
+## import-claude-code — Claude Code transcripts from archives or copied folders
+
+```sh
+python3 -m collector import-claude-code <archive.tar.gz|.zip|folder>... --label <name> [--dry-run]
+python3 -m collector verify --dir <data-root>/imports/claude-code/<name>
+```
+
+- For transcripts no longer in `~/.claude` (another machine, an old path, a project archive). Transcripts are found
+  anywhere inside: `<project>/<session>.jsonl`, `<project>/<session>/subagents/[workflows/<wf>/]agent-*.jsonl`.
+- Archives are read in place and copied byte-exact to `restricted/native/`; folders are read in place, not copied.
+- A session present in several inputs is counted once (largest copy wins). The report says how many sessions are
+  also in this machine's `~/.claude` (those are already covered by `collect`).
+- `raw/claude-code/`: per-transcript metrics (same definitions as `collect`), user prompts (secret-redacted, high
+  risk), daily counts. Assistant answers and tool outputs stay in the archive copy.
+
+## import-github — GitHub API exports and security log
+
+```sh
+python3 -m collector import-github <files>.json[.gz] --account <github-login> [--dry-run]
+```
+
+- Format detected from content: REST commit lists (`sha` + `commit`), `gh … --json` pull requests (list or
+  `{"prs": [...]}`), security log export (JSON/JSONL, optionally gzip). Unrecognised files are reported, not imported.
+- `raw/github/`: commits (metadata + subject line), pull requests (metadata and counts: commits, files, lines,
+  comments, reviews), repository lifecycle events (create, rename, transfer, visibility…), security-log events per day.
+- Bodies, comments, review text, user agents, token hashes and key fingerprints: `restricted/parsed/` only.
+
+## import-documents — roadmaps, notes and other documents from archives or folders
+
+```sh
+python3 -m collector import-documents <archive.tar|.zip|folder>... --label <name> [--dry-run]
+```
+
+- Every file inventoried (size, sha256, date recorded by the archive); text documents ≤ `doc_copy_max_bytes` copied
+  byte-exact to `restricted/documents/` (never `raw/`).
+- macOS AppleDouble companions (`._name`, e.g. from `tar --mac-metadata`) are decoded into metadata of their file:
+  extended-attribute names, and the quarantine record (agent such as `sharingd` = AirDrop, and arrival time).

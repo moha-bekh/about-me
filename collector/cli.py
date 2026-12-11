@@ -336,11 +336,88 @@ def cmd_import_42(args) -> int:
     return 0
 
 
+def _inputs(paths, dirs_ok=False):
+    out = [os.path.realpath(x) for x in paths]
+    missing = [x for x in out if not (os.path.isfile(x) or (dirs_ok and os.path.isdir(x)))]
+    if missing:
+        print("missing input(s): " + ", ".join(missing), file=sys.stderr)
+    return out, missing
+
+
+def cmd_import_claude_code(args) -> int:
+    from .imports.claude_code import import_claude_code
+    env, root = _env_and_root(args)
+    srcs, missing = _inputs(args.sources, dirs_ok=True)
+    if missing:
+        return 2
+    s = import_claude_code(srcs, root, args.label, dry_run=args.dry_run, local_claude_dir=os.path.join(env.home, ".claude"))
+    if args.json:
+        _p(s)
+        return 0
+    a, g = s["user_prompt_activity"], s["sessions"]
+    print(f"claude-code archive '{s['label']}'{' (dry-run, nothing written)' if args.dry_run else ''}")
+    print(f"  main sessions: {g.get('main_sessions', 0)} ; subagent transcripts: {g.get('subagent_transcripts', 0)} ; "
+          f"user prompts: {g.get('user_prompts', 0)} ; assistant messages: {g.get('assistant_messages', 0)} ; "
+          f"tool calls: {g.get('tool_calls', 0)}")
+    print(f"  prompts {a['first_activity']} -> {a['last_activity']} ({a['distinct_active_days']} days) ; "
+          f"already in local ~/.claude: {s['sessions_also_in_local_claude']}")
+    for w in s["warnings"]:
+        print(f"  WARNING: {w}")
+    if s["redactions"]:
+        print(f"  redactions: {s['redactions']}")
+    if not args.dry_run:
+        print(f"  data: {s['data_dir']} (report: reports/IMPORT_REPORT.md)")
+    return 0
+
+
+def cmd_import_github(args) -> int:
+    from .imports.github import import_github
+    env, root = _env_and_root(args)
+    files, missing = _inputs(args.files)
+    if missing:
+        return 2
+    s = import_github(files, root, args.account, dry_run=args.dry_run)
+    if args.json:
+        _p(s)
+        return 0
+    print(f"github {s['account_id']}{' (dry-run, nothing written)' if args.dry_run else ''}")
+    for i in s["inputs"]:
+        print(f"  {i['file']}: {i['kind']} ({i['records']})")
+    print(f"  commits: {s['commits']} ; pull requests: {s['pull_requests']} {s['pull_requests_by_state']} ; "
+          f"security log: {s['security_log_events']} events, {s['repo_events']} repository events")
+    for w in s["warnings"]:
+        print(f"  WARNING: {w}")
+    if not args.dry_run:
+        print(f"  data: {s['data_dir']} (report: reports/IMPORT_REPORT.md)")
+    return 0
+
+
+def cmd_import_documents(args) -> int:
+    from .imports.documents import import_documents
+    env, root = _env_and_root(args)
+    srcs, missing = _inputs(args.sources, dirs_ok=True)
+    if missing:
+        return 2
+    s = import_documents(srcs, root, args.label, dry_run=args.dry_run,
+                         max_bytes=config_mod.load(root).get("doc_copy_max_bytes", 2 * 1024 * 1024))
+    if args.json:
+        _p(s)
+        return 0
+    print(f"documents '{s['label']}'{' (dry-run, nothing written)' if args.dry_run else ''}: {s['documents']} documents "
+          f"({s['text_documents']} text, {s['copied']} copied, {s['words']} words) ; macOS metadata: "
+          f"{s['with_macos_metadata']} {s['quarantine_agents'] or ''}")
+    for w in s["warnings"]:
+        print(f"  WARNING: {w}")
+    if not args.dry_run:
+        print(f"  data: {s['data_dir']} (report: reports/IMPORT_REPORT.md)")
+    return 0
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="python3 -m collector", description="Learning Engine phase-00 collector")
+    ap = argparse.ArgumentParser(prog="python3 -m collector", description="about-me collector (local, read-only)")
     ap.add_argument("--version", action="version", version=f"collector {__version__} (schema {SCHEMA_VERSION})")
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--data-root", help="private data root (default $LE_DATA_ROOT or ~/learning-engine-data)")
+    common.add_argument("--data-root", help="private data root (default $ABOUT_ME_DATA_ROOT, ~/about-me-data, or legacy ~/learning-engine-data)")
     common.add_argument("--home", help=argparse.SUPPRESS)  # tests / fixtures only
     common.add_argument("--json", action="store_true", help="machine-readable output")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -394,6 +471,24 @@ def main(argv=None) -> int:
     q.add_argument("--login", required=True, help="42 login (stored locally only; hashed into the account id)")
     q.add_argument("--dry-run", action="store_true")
     q.set_defaults(fn=cmd_import_42)
+    cc = sub.add_parser("import-claude-code", parents=[common],
+                        help="import Claude Code transcripts from archives (.tar[.gz]/.zip) or copied folders")
+    cc.add_argument("sources", nargs="+", help="archives or directories holding Claude Code project folders (read only)")
+    cc.add_argument("--label", required=True, help="name of this import (letters, digits, . _ -)")
+    cc.add_argument("--dry-run", action="store_true")
+    cc.set_defaults(fn=cmd_import_claude_code)
+    gh = sub.add_parser("import-github", parents=[common],
+                        help="import GitHub exports: REST commit lists, gh pull-request JSON, security log export")
+    gh.add_argument("files", nargs="+", help=".json / .jsonl / .json.gz files (format detected from content)")
+    gh.add_argument("--account", required=True, help="GitHub login (stored locally only; hashed into the account id)")
+    gh.add_argument("--dry-run", action="store_true")
+    gh.set_defaults(fn=cmd_import_github)
+    dc = sub.add_parser("import-documents", parents=[common],
+                        help="import documents (roadmaps, notes…) from archives or folders, with macOS metadata")
+    dc.add_argument("sources", nargs="+", help="archives (.tar[.gz]/.zip) or directories (read only)")
+    dc.add_argument("--label", required=True, help="name of this import (letters, digits, . _ -)")
+    dc.add_argument("--dry-run", action="store_true")
+    dc.set_defaults(fn=cmd_import_documents)
     args = ap.parse_args(argv)
     from .common import cleanup_subprocess_home, configure_subprocess_home
     configure_subprocess_home(detect(home=args.home).home if args.home else detect().home)

@@ -19,6 +19,14 @@ collector/
     ├── editors.py         Zed, Neovim/Vim, VS Code family (VS Code, VSCodium, Cursor, Windsurf), detection
     ├── devtools.py        Homebrew/Linuxbrew receipts, pacman/apt logs, cargo, npm, VMs, containers
     └── docs.py            documentation inventory, archive listings
+collector/imports/         account exports and archives, written to <data-root>/imports/<source>/<id>/
+    ├── store.py           shared layout: raw/, restricted/{native,parsed}/, manifest, checksums, report
+    ├── google_takeout.py  YouTube + My Activity (JSON and HTML exports)
+    ├── chatgpt.py         ChatGPT data export
+    ├── claude_code.py     Claude Code transcripts from archives / copied folders
+    ├── github.py          REST commits, gh pull-request JSON, security log
+    ├── documents.py       documents from archives / folders, macOS AppleDouble metadata
+    └── school42.py        42 campus attendance
 tests/                     unittest suite, fictitious fixtures only
 ```
 

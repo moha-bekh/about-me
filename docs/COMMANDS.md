@@ -87,6 +87,26 @@ python3 -m collector verify --dir <data-root>/imports/chatgpt/<account-id>
 - `user.json` / `user_settings.json` (e-mail, birth date) are never parsed.
 - Counts use the displayed branch of each conversation (`current_node` path).
 
+## import-claude-ai — claude.ai data export (per account)
+
+The export arrives as a `manifest-*.json` listing one download link per zip (`conversations-000.zip`,
+`projects-000.zip`, `memories-000.zip`, `frames-000.zip`, `light_metadata-000.zip`). Each link expires 24 h after
+the export and may work only once: open each in the browser logged in to that account, then import the zips.
+
+```sh
+python3 -m collector import-claude-ai <dir>/*-000.zip --account <address> [--dry-run]
+python3 -m collector verify --dir <data-root>/imports/claude-ai/<account-id>
+```
+
+- Zips read in place, copied byte-exact to `restricted/native/`.
+- `raw/claude-ai/`: per-conversation metrics (no text), human prompts (secret-redacted, high risk, never exported by
+  default), daily counts. Assistant text, thinking and abandoned branches: `restricted/parsed/` only.
+- Projects are counted (dates, number of documents); memories, artifacts and `light_metadata` (identity, login
+  history) are never parsed.
+- The displayed branch is inferred as the path from each conversation's latest message to its root.
+- The profile counts these prompts with the other web assistants (Gemini, ChatGPT), and the knowledge map reads them
+  as questions.
+
 ## import-42-attendance — 42 campus presence (badge)
 
 Save the dashboard API response in the browser (logged in) — copy the *response* only, never headers/HAR (cookies):

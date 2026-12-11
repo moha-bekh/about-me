@@ -487,7 +487,7 @@
   [[n(T.claude_sessions), FR ? "sessions Claude Code" : "Claude Code sessions"],
    [n(T.codex_sessions), FR ? "sessions Codex" : "Codex sessions"],
    [n(T.claude_prompts + (T.codex_prompts || 0)), FR ? "consignes données aux agents" : "prompts given to agents"],
-   [n(T.gemini_prompts + (T.chatgpt_prompts || 0)), FR ? "questions à des assistants web" : "questions to web assistants"]
+   [n(T.gemini_prompts + (T.chatgpt_prompts || 0) + (T.claude_ai_prompts || 0)), FR ? "questions à des assistants web" : "questions to web assistants"]
   ].forEach(function (f) { el("dt", { text: f[0] }, $("agents")); el("dd", { text: f[1] }, $("agents")); });
   if (models.length) el("p", { class: "models", text: (FR ? "Modèles les plus utilisés : " : "Most used models: ") + models.join(", ") + "." }, $("agents").parentNode);
   ((P.learning || {}).doc_domains || []).filter(function (d) { return shown(d.name); }).slice(0, 10).forEach(function (d) {

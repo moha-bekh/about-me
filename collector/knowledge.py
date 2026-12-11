@@ -150,9 +150,10 @@ def build_knowledge(data_root: str, machines: list, project_of_repo: dict, hidde
         for g in glob.glob(os.path.join(idir, "raw", "my_activity", "*.prompts.jsonl")):
             for r in _jsonl(g):
                 km.add(match(r.get("title") or ""), "questions", _t(r.get("time")))
-    for idir in sorted(glob.glob(os.path.join(data_root, "imports", "chatgpt", "*"))):
-        for r in _jsonl(os.path.join(idir, "raw", "chatgpt", "user_prompts.jsonl")):
-            km.add(match(r.get("text") or ""), "questions", _t(r.get("time")))
+    for src in ("chatgpt", "claude-ai"):  # questions asked to web assistants
+        for idir in sorted(glob.glob(os.path.join(data_root, "imports", src, "*"))):
+            for r in _jsonl(os.path.join(idir, "raw", src, "user_prompts.jsonl")):
+                km.add(match(r.get("text") or ""), "questions", _t(r.get("time")))
     for mdir in machines:
         for f in glob.glob(os.path.join(mdir, "raw", "browsers", "*.technical_visits.jsonl")):
             for v in _jsonl(f):

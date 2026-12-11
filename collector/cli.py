@@ -344,6 +344,31 @@ def _inputs(paths, dirs_ok=False):
     return out, missing
 
 
+def cmd_import_claude_ai(args) -> int:
+    from .imports.claude_ai import import_claude_ai
+    env, root = _env_and_root(args)
+    zips = [os.path.realpath(z) for z in args.zips]
+    missing = [z for z in zips if not os.path.isfile(z)]
+    if missing:
+        print("missing archive(s): " + ", ".join(missing), file=sys.stderr)
+        return 2
+    s = import_claude_ai(zips, root, args.account, dry_run=args.dry_run)
+    if args.json:
+        _p(s)
+        return 0
+    a = s["user_activity"]
+    print(f"account {s['account_id']} — claude.ai{' (dry-run, nothing written)' if args.dry_run else ''}")
+    print(f"  conversations: {s['conversations']} ; user messages: {s['user_messages']} ; assistant: {s['assistant_messages']} "
+          f"(thinking {s['thinking_blocks']}, tool uses {s['tool_uses']}) ; period {a['first_activity']} -> {a['last_activity']} "
+          f"({a['distinct_active_days']} days)")
+    print(f"  projects: {s['projects']} ; memory files: {s['memory_files']} ; artifact files: {s['artifact_files']}")
+    for w in s["warnings"]:
+        print(f"  WARNING: {w}")
+    if s["redactions"]:
+        print(f"  redactions: {s['redactions']}")
+    return 0
+
+
 def cmd_import_claude_code(args) -> int:
     from .imports.claude_code import import_claude_code
     env, root = _env_and_root(args)
@@ -484,6 +509,11 @@ def main(argv=None) -> int:
     g.add_argument("--account", required=True, help="account address (stored locally only; hashed into the account id)")
     g.add_argument("--dry-run", action="store_true")
     g.set_defaults(fn=cmd_import_chatgpt)
+    ca = sub.add_parser("import-claude-ai", parents=[common], help="import a claude.ai data export (manifest zips) for one account")
+    ca.add_argument("zips", nargs="+", help="claude.ai export zips: conversations-000.zip, projects-000.zip… (read only)")
+    ca.add_argument("--account", required=True, help="account address (stored locally only; hashed into the account id)")
+    ca.add_argument("--dry-run", action="store_true")
+    ca.set_defaults(fn=cmd_import_claude_ai)
     q = sub.add_parser("import-42-attendance", parents=[common], help="import 42 campus attendance (dashboard API JSON / xlsx)")
     q.add_argument("files", nargs="+", help="saved API response(s) (.json) and/or dashboard export (.xlsx)")
     q.add_argument("--login", required=True, help="42 login (stored locally only; hashed into the account id)")

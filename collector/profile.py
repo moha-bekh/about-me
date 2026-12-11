@@ -222,6 +222,11 @@ def build_profile(data_root: str, cfg: dict | None = None) -> dict:
         for d in _jsonl(os.path.join(idir, "raw", "chatgpt", "daily_counts.jsonl")):
             months[d["day"][:7]]["chat_prompts"] += d.get("user_messages") or 0
             totals["chatgpt_prompts"] += d.get("user_messages") or 0
+    for idir in sorted(glob.glob(os.path.join(data_root, "imports", "claude-ai", "*"))):
+        sources.append("import:claude-ai")
+        for d in _jsonl(os.path.join(idir, "raw", "claude-ai", "daily_counts.jsonl")):
+            months[d["day"][:7]]["chat_prompts"] += d.get("user_messages") or 0
+            totals["claude_ai_prompts"] += d.get("user_messages") or 0
 
     # ---------------------------------------------------------------- learning: Takeout, browser
     channels, doc_domains, doc_classes = collections.Counter(), collections.Counter(), collections.Counter()

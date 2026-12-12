@@ -29,6 +29,7 @@
     themeDark: ["Sombre", "Dark"], themeLight: ["Clair", "Light"], themeL: ["Basculer le thème clair ou sombre", "Switch between light and dark theme"],
     hoursH: ["Heures investies", "Hours invested"], hoursCap: ["Heures par mois", "Hours per month"],
     lgSchool: ["École 42 (présence)", "42 school (presence)"], lgVideo: ["Vidéos techniques (estimation centrale)", "Technical videos (central estimate)"],
+    lgFloor: ["École 42, plancher de 140 h/mois (avant le badge)", "42 school, 140 h/month floor (before the badge)"],
     asTable: ["Voir les valeurs en tableau", "Show the values as a table"],
     kmH: ["Carte des connaissances", "Knowledge map"],
     kmCap: ["Graphe des notions apprises et pratiquées ; le tableau ci-dessous donne les mêmes valeurs", "Graph of the notions learned and practised; the table below has the same values"],
@@ -136,7 +137,9 @@
   var ym = function (m) { return mLabel(m); };
   if (SC.hours) ledgerRow(FR ? "École 42, présence sur le campus" : "42 school, presence on campus", n(SC.hours),
     (FR ? pl(SC.days_present, "jour badgé", "jours badgés") + ", de " : pl(SC.days_present, "day", "days") + " badged in, ") +
-    ym(Object.keys(SC.months)[0]) + (FR ? " à " : " to ") + ym(Object.keys(SC.months).slice(-1)[0]));
+    ym(Object.keys(SC.months)[0]) + (FR ? " à " : " to ") + ym(Object.keys(SC.months).slice(-1)[0]) +
+    (SC.hours_added ? (FR ? ", dont " + n(SC.hours_added) + " h au plancher de " + n(SC.floor.hours_per_month) + " h/mois (" + ym(SC.floor.from) + " à " + ym(SC.floor.to) + ")"
+                          : ", including " + n(SC.hours_added) + " h from the " + n(SC.floor.hours_per_month) + " h/month floor (" + ym(SC.floor.from) + " to " + ym(SC.floor.to) + ")") : ""));
   if (VI.hours_mid) ledgerRow(FR ? "Vidéos techniques regardées" : "Technical videos watched", "≈ " + n(VI.hours_mid),
     FR ? "fourchette " + n(VI.hours_low) + " à " + n(VI.hours_high) + " h, sur " + n(VI.technical_views) + " vidéos"
        : "range " + n(VI.hours_low) + " to " + n(VI.hours_high) + " h, over " + n(VI.technical_views) + " videos");
@@ -144,20 +147,25 @@
     FR ? "hors temps de code, que l'historique ne mesure pas" : "coding time not included: the histories do not measure it");
   $("heures-sum").textContent = FR
     ? (SC.hours ? "La présence à 42 est mesurée au badge : c'est du temps sur place, pas forcément du temps d'étude. " : "Aucune donnée de présence 42 importée. ") +
+      (SC.hours_added ? "Au début du cursus, de " + ym(SC.floor.from) + " à " + ym(SC.floor.to) + ", mon temps était compté sur les postes de l'école et non au badge, qui en a manqué une partie. Pour cette période, un minimum déclaré s'applique : chaque mois compte au moins " + n(SC.floor.hours_per_month) + " h (hachures). " : "") +
       (VI.hours_mid ? "Google ne fournit pas la durée des vidéos : le temps est estimé à partir de l'écart avec la vidéo suivante, plafonné à " + n(VI.cap_minutes) + " min." : "")
     : (SC.hours ? "42 presence is measured by the access badge: time on site, not necessarily study time. " : "No 42 presence data imported. ") +
+      (SC.hours_added ? "Early in the curriculum, from " + ym(SC.floor.from) + " to " + ym(SC.floor.to) + ", my time was logged on the school computers, not by the badge, which missed much of it. For this period a declared minimum applies: each month counts at least " + n(SC.floor.hours_per_month) + " h (hatched). " : "") +
       (VI.hours_mid ? "Google does not export video durations: time is estimated from the gap to the next video, capped at " + n(VI.cap_minutes) + " min." : "");
   var hm = Object.keys(SC.months || {}).concat(Object.keys(VI.months || {})).sort();
   if (hm.length) {
     var hMonths = [], c0 = mDate(hm[0]), c1 = mDate(hm[hm.length - 1]);
     for (var dd = new Date(c0); dd <= c1; dd.setUTCMonth(dd.getUTCMonth() + 1)) hMonths.push(dd.toISOString().slice(0, 7));
     var HW = 1200, HH = 260, HB = 28, HLft = 44;
-    var hv = hMonths.map(function (m) { return [(SC.months || {})[m] || 0, (VI.months || {})[m] || 0]; });
+    var hv = hMonths.map(function (m) { return [(SC.months || {})[m] || 0, (VI.months || {})[m] || 0, (SC.months_added || {})[m] || 0]; });
     var hmax = Math.max.apply(null, hv.map(function (v) { return v[0] + v[1]; }).concat([1]));
     var tickH = [25, 50, 100, 200, 250, 500].find(function (x) { return hmax / x <= 5; }) || 1000;
     var top = Math.ceil(hmax / tickH) * tickH;
     var hstep = (HW - HLft) / hMonths.length;
     var hsvg = el("svg", { viewBox: "0 0 " + HW + " " + (HH + HB), "aria-hidden": "true", focusable: "false" }, $("hours-chart"), true);
+    var defs = el("defs", {}, hsvg, true), pat = el("pattern", { id: "hatch-floor", width: 5, height: 5, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs, true);
+    el("rect", { class: "hatch-bg", width: 5, height: 5 }, pat, true); el("line", { class: "hatch-ln", x1: 0, y1: 0, x2: 0, y2: 5 }, pat, true);
+
     for (var g = 0; g <= top; g += tickH) {
       var gy = 12 + (HH - 12) - g / top * (HH - 12);
       el("line", { class: "grid", x1: HLft, x2: HW, y1: gy + 0.5, y2: gy + 0.5 }, hsvg, true);
@@ -168,12 +176,13 @@
       var hs = hv[i][0] / top * (HH - 12), hvid = hv[i][1] / top * (HH - 12);
       var gr = el("g", {}, hsvg, true);
       if (hs) el("rect", { class: "bar-school", x: x, y: HH - hs, width: w, height: hs }, gr, true);
+      if (hv[i][2]) el("rect", { class: "bar-floor", x: x, y: HH - hs, width: w, height: hv[i][2] / top * (HH - 12) }, gr, true);
       if (hvid) el("rect", { class: "bar-video", x: x, y: HH - hs - hvid, width: w, height: hvid }, gr, true);
-      el("title", { text: mLabel(m) + " : " + n(hv[i][0]) + (FR ? " h à 42, ≈ " : " h at 42, ≈ ") + n(hv[i][1]) + (FR ? " h de vidéos" : " h of videos") }, gr, true);
+      el("title", { text: mLabel(m) + " : " + n(hv[i][0]) + (FR ? " h à 42, ≈ " : " h at 42, ≈ ") + n(hv[i][1]) + (FR ? " h de vidéos" : " h of videos") + (hv[i][2] ? (FR ? " (dont " + n(hv[i][2]) + " h de plancher)" : " (" + n(hv[i][2]) + " h from the floor)") : "") }, gr, true);
       if (i % 3 === 0 || hMonths.length < 12) el("text", { x: x, y: HH + 18, text: m.slice(5) === "01" || i === 0 ? m.slice(0, 4) : monthShort.format(mDate(m)) }, hsvg, true);
     });
-    $("hours-table").appendChild(table(FR ? ["Mois", "École 42 (h)", "Vidéos techniques (h, estimation)"] : ["Month", "42 school (h)", "Technical videos (h, estimate)"],
-      hMonths.map(function (m, i) { return [mLabel(m), n(hv[i][0]), n(hv[i][1])]; })));
+    $("hours-table").appendChild(table(FR ? ["Mois", "École 42 (h)", "dont plancher (h)", "Vidéos techniques (h, estimation)"] : ["Month", "42 school (h)", "of which floor (h)", "Technical videos (h, estimate)"],
+      hMonths.map(function (m, i) { return [mLabel(m), n(hv[i][0]), hv[i][2] ? n(hv[i][2]) : "—", n(hv[i][1])]; })));
   }
 
   /* ------------------------------------------------------------------ AI came last */
@@ -429,9 +438,9 @@
     var d = k.months_learn_to_practice, story;
     if (k.first_learned && k.first_practiced) story = FR
       ? "Premier apprentissage en " + mLabel(k.first_learned) + ", première pratique en " + mLabel(k.first_practiced) +
-        (d > 0 ? ", " + pl(d, "mois", "mois") + " plus tard." : d < 0 ? " : pratiqué avant d'être étudié." : ", le même mois.")
+        (d > 0 ? ", " + pl(d, "mois", "mois") + " plus tard." : d < 0 ? " : pratiqué avant le début de mes historiques d'apprentissage." : ", le même mois.")
       : "First learned in " + mLabel(k.first_learned) + ", first practised in " + mLabel(k.first_practiced) +
-        (d > 0 ? ", " + pl(d, "month", "months") + " later." : d < 0 ? ": practised before being studied." : ", the same month.");
+        (d > 0 ? ", " + pl(d, "month", "months") + " later." : d < 0 ? ": practised before my learning histories begin." : ", the same month.");
     else if (k.first_learned) story = FR ? "Appris depuis " + mLabel(k.first_learned) + ", pas encore pratiqué." : "Learned since " + mLabel(k.first_learned) + ", not practised yet.";
     else story = (FR ? "Pratiqué depuis " : "Practised since ") + mLabel(k.first_practiced) + ".";
     el("p", { class: "story", text: story }, pn);
@@ -499,6 +508,7 @@
 
   /* ------------------------------------------------------------------ method */
   [[FR ? "Présence à 42" : "42 presence", FR ? "Sessions de badge à l'entrée du campus (tableau de bord 42), fusionnées quand elles se chevauchent." : "Badge sessions at the campus entrance (42 dashboard), merged when they overlap."],
+   [FR ? "Avant le badge" : "Before the badge", SC.hours_added ? (FR ? "De " + ym(SC.floor.from) + " à " + ym(SC.floor.to) + ", le temps était compté sur les postes de l'école : chaque mois compte au moins " + n(SC.floor.hours_per_month) + " h, minimum déclaré dans la configuration locale. " + n(SC.hours_added) + " h ajoutées, montrées à part." : "From " + ym(SC.floor.from) + " to " + ym(SC.floor.to) + ", time was logged on the school computers: each month counts at least " + n(SC.floor.hours_per_month) + " h, a minimum declared in the local configuration. " + n(SC.hours_added) + " h added, shown apart.") : "—"],
    [FR ? "Temps de vidéo" : "Video time", FR ? "Écart avec la vidéo suivante, plafonné ; la fourchette va du compte strict (fin de session ignorée) au plafond." : "Gap to the next video, capped; the range goes from the strict count (session ends ignored) to the cap."],
    [FR ? "Notions" : "Notions", FR ? "Une liste fixe de notions, reconnues par mots-clés dans les titres, recherches, questions, sujets de commit et consignes : une estimation, avec des erreurs possibles dans les deux sens." : "A fixed list of notions, matched by keywords in titles, searches, questions, commit subjects and prompts: an estimate, with errors possible both ways."],
    [FR ? "Jours" : "Days", FR ? "Une notion compte une fois par jour et par source : le volume produit en une journée ne gonfle pas la carte." : "A notion counts once per day and per source: the volume produced in one day does not inflate the map."],

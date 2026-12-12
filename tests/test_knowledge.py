@@ -75,6 +75,16 @@ class KnowledgeTests(unittest.TestCase):
         self.assertEqual((s["sessions"], s["days_mismatching_api"]), (2, 0))   # duplicate session removed, 5 h = API
         st = school_time(root)
         self.assertEqual((st["hours"], st["days_present"], st["months"]), (5, 1, {"2026-01": 5.0}))
+        self.assertNotIn("hours_added", st)
+        # declared floor: Dec 2025 has no badge data, Jan 2026 has 5 h, Feb 2026 out of the range is untouched
+        fl = school_time(root, {"from": "2025-12", "to": "2026-01", "hours_per_month": 140, "reason": "fictitious"})
+        self.assertEqual(fl["months"], {"2025-12": 140.0, "2026-01": 140.0})
+        self.assertEqual(fl["months_badge"], {"2026-01": 5.0})
+        self.assertEqual(fl["months_added"], {"2025-12": 140.0, "2026-01": 135.0})
+        self.assertEqual((fl["hours"], fl["hours_badge"], fl["hours_added"], fl["days_present"]), (280, 5, 275, 1))
+        self.assertIn("at least 140 h", fl["method"])
+        # a month already above the floor keeps its badge hours and adds nothing
+        self.assertNotIn("hours_added", school_time(root, {"from": "2026-01", "to": "2026-01", "hours_per_month": 3}))
 
 
 if __name__ == "__main__":

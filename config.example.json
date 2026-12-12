@@ -7,5 +7,6 @@
   "high_sensitivity_paths": ["admin/contracts", "mail-archive"],
   "export_approved_sources": [],
   "extra_technical_domains": {"some-niche-tool.example": "performance"},
+  "school_hours_floor": {"from": "2023-11", "to": "2024-11", "hours_per_month": 140, "reason": "time logged on the school computers, not by the badge"},
   "doc_copy_max_bytes": 2097152
 }

@@ -330,3 +330,9 @@ svg.focus .km-edge { stroke-opacity: 0.08; }
 .books li { padding: 0.45rem 0; border-bottom: 1px solid var(--rule); }
 .books cite { display: block; font-style: normal; font-weight: 650; }
 .books span { font-size: var(--step--1); color: var(--ink-2); }
+
+/* 42 hours declared by the 140 h/month floor (before the badge): hatched, same hue as the badge hours */
+.bar-floor { fill: url(#hatch-floor); }
+.hatch-bg { fill: var(--paper); }
+.hatch-ln { stroke: var(--ink); stroke-width: 2.2; }
+.sw-floor { background: repeating-linear-gradient(45deg, var(--ink) 0 2px, var(--paper) 2px 4px); outline: 1px solid var(--ink); outline-offset: -1px; }

@@ -266,8 +266,20 @@ def video_time(data_root: str, cap_min: float = 45.0) -> dict:
                       f"({round(med, 1)} min) in the central estimate, 0 in the low one and {int(cap_min)} min in the high one"}
 
 
-def school_time(data_root: str) -> dict:
-    """42 campus presence (badge) from import-42-attendance."""
+def _month_range(a: str, b: str) -> list:
+    out, y, m = [], int(a[:4]), int(a[5:7])
+    while f"{y:04d}-{m:02d}" <= b:
+        out.append(f"{y:04d}-{m:02d}")
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
+def school_time(data_root: str, floor: dict | None = None) -> dict:
+    """42 campus presence (badge) from import-42-attendance.
+
+    `floor` (config `school_hours_floor`): {"from": "YYYY-MM", "to": "YYYY-MM", "hours_per_month": h, "reason": "..."}
+    for months the badge under-records (time was logged elsewhere): each month of the range counts at least h hours.
+    The added hours are kept apart (`months_added`, `hours_added`) so a page can show them as declared, not measured."""
     months = collections.Counter()
     days = 0
     for idir in sorted(glob.glob(os.path.join(data_root, "imports", "42-attendance", "*"))):
@@ -276,9 +288,25 @@ def school_time(data_root: str) -> dict:
             if h:
                 months[(r.get("date") or "")[:7]] += h
                 days += 1
+    months.pop("", None)
     if not months:
         return {}
-    return {"hours": round(sum(months.values())), "days_present": days,
-            "months": {m: round(v, 1) for m, v in sorted(months.items()) if m},
-            "method": "42 campus presence measured by badge (building access), from import-42-attendance — presence, "
-                      "not study time"}
+    badge = {m: round(v, 1) for m, v in sorted(months.items())}
+    added = {}
+    if floor and floor.get("from") and floor.get("to") and floor.get("hours_per_month"):
+        for m in _month_range(floor["from"], floor["to"]):
+            gap = round(float(floor["hours_per_month"]) - badge.get(m, 0), 1)
+            if gap > 0:
+                added[m] = gap
+    total = {m: round(badge.get(m, 0) + added.get(m, 0), 1) for m in sorted(set(badge) | set(added))}
+    out = {"hours": round(sum(months.values()) + sum(added.values())), "days_present": days, "months": total,
+           "method": "42 campus presence measured by badge (building access), from import-42-attendance — presence, "
+                     "not study time"}
+    if added:
+        out.update({"hours_badge": round(sum(months.values())), "hours_added": round(sum(added.values())),
+                    "months_badge": badge, "months_added": added,
+                    "floor": {k: floor.get(k) for k in ("from", "to", "hours_per_month", "reason")}})
+        out["method"] += (f"; from {floor['from']} to {floor['to']} each month counts at least {floor['hours_per_month']} h "
+                          f"(declared floor: {floor.get('reason') or 'badge under-records this period'}), "
+                          f"{out['hours_added']} h added")
+    return out

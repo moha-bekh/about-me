@@ -24,6 +24,10 @@ DEFAULTS = {
     "export_approved_sources": [],
     # Additional domains counted as technical in browser history, e.g. {"some-tool.io": "performance"}.
     "extra_technical_domains": {},
+    # Months where the 42 badge under-records presence (time logged elsewhere): each month of the range counts at least
+    # hours_per_month; the added hours stay separate in the profile. e.g. {"from": "2023-11", "to": "2024-11",
+    # "hours_per_month": 140, "reason": "..."}
+    "school_hours_floor": None,
     # Max size of a text document copied into restricted/documentation/.
     "doc_copy_max_bytes": 2 * 1024 * 1024,
 }

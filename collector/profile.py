@@ -298,7 +298,7 @@ def build_profile(data_root: str, cfg: dict | None = None) -> dict:
     last = max((p["last"] for p in proj_rows if p["last"]), default=None)
     from .knowledge import build_knowledge, school_time, video_time
     knowledge = build_knowledge(data_root, machines, repo_project, hidden_ids)
-    time_invested = {"school": school_time(data_root), "videos": video_time(data_root)}
+    time_invested = {"school": school_time(data_root, cfg.get("school_hours_floor")), "videos": video_time(data_root)}
     if time_invested["school"]:
         sources.append("import:42-attendance")
     names = cfg.get("identity_names") or []

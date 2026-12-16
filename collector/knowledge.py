@@ -275,7 +275,7 @@ def _month_range(a: str, b: str) -> list:
 
 
 def school_time(data_root: str, floor: dict | None = None) -> dict:
-    """42 campus presence (badge) from import-42-attendance.
+    """42 campus presence (badge, and workstation sessions when the export has them) from import-42-attendance.
 
     `floor` (config `school_hours_floor`): {"from": "YYYY-MM", "to": "YYYY-MM", "hours_per_month": h, "reason": "..."}
     for months the badge under-records (time was logged elsewhere): each month of the range counts at least h hours.
@@ -291,6 +291,10 @@ def school_time(data_root: str, floor: dict | None = None) -> dict:
     months.pop("", None)
     if not months:
         return {}
+    sources = set()
+    for idir in sorted(glob.glob(os.path.join(data_root, "imports", "42-attendance", "*"))):
+        sources.update(r.get("source") or "" for r in _jsonl(os.path.join(idir, "raw", "42", "sessions.jsonl")))
+    workstations = any("workstation" in s.lower() for s in sources)
     badge = {m: round(v, 1) for m, v in sorted(months.items())}
     added = {}
     if floor and floor.get("from") and floor.get("to") and floor.get("hours_per_month"):
@@ -300,8 +304,11 @@ def school_time(data_root: str, floor: dict | None = None) -> dict:
                 added[m] = gap
     total = {m: round(badge.get(m, 0) + added.get(m, 0), 1) for m in sorted(set(badge) | set(added))}
     out = {"hours": round(sum(months.values()) + sum(added.values())), "days_present": days, "months": total,
-           "method": "42 campus presence measured by badge (building access), from import-42-attendance — presence, "
-                     "not study time"}
+           "method": ("42 campus presence: badge (building access) and sessions on the school workstations, merged "
+                      "without double counting, from import-42-attendance — presence, not study time") if workstations else
+                     ("42 campus presence measured by badge (building access), from import-42-attendance — presence, "
+                      "not study time"),
+           "sources": sorted(s for s in sources if s)}
     if added:
         out.update({"hours_badge": round(sum(months.values())), "hours_added": round(sum(added.values())),
                     "months_badge": badge, "months_added": added,

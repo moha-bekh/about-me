@@ -85,6 +85,23 @@ class KnowledgeTests(unittest.TestCase):
         self.assertIn("at least 140 h", fl["method"])
         # a month already above the floor keeps its badge hours and adds nothing
         self.assertNotIn("hours_added", school_time(root, {"from": "2026-01", "to": "2026-01", "hours_per_month": 3}))
+        self.assertIn("by badge", st["method"])
+        self.assertEqual(st["sources"], ["sipass"])
+        # a later export with workstation sessions: overlap with the badge is not double counted, method says so
+        data2 = _xlsx({"Monthly": [["Month", "Total Attendance"], ["2026-01", "6h 0m 0s"]],
+                       "Daily": [["Date", "Day", "Total Attendance", "Total On-Site Attendance", "Total Off-Site Attendance"],
+                                 ["2026-01-05", "Monday", "6h 0m 0s", "6h 0m 0s", "0s"]],
+                       "Entries": [["Source", "Begin At", "End At"],
+                                   ["workstations", "2026-01-05T11:00:00+01:00", "2026-01-05T16:00:00+01:00"]]})
+        xp2 = os.path.join(tmp, "attendance2.xlsx")
+        with open(xp2, "wb") as f:
+            f.write(data2)
+        s2 = import_42_attendance([xp2], root, "login")
+        self.assertIn("workstations", s2["measures"])
+        st2 = school_time(root)
+        self.assertEqual(st2["months"], {"2026-01": 7.0})       # 9-12 badge, 13-15 badge, 11-16 workstation -> 9-16
+        self.assertIn("workstations", st2["method"])
+        self.assertEqual(st2["sources"], ["sipass", "workstations"])
 
 
 if __name__ == "__main__":

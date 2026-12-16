@@ -125,6 +125,15 @@ def parse_attendance(data: bytes) -> dict:
     return d
 
 
+def measures_text(sources) -> str:
+    """What the hours measure, from the session sources present: building badges only, or badges and the school
+    workstations (the dashboard export lists "workstations" sessions next to "badges" / "badges-<building>")."""
+    if any("workstation" in (s or "").lower() for s in sources):
+        return ("presence on campus: badge entries (building access) and sessions on the school workstations, merged "
+                "as a union of intervals (never double counted); presence, not work time")
+    return "badge presence on campus (building access control); not cluster logtime, not work time"
+
+
 def import_42_attendance(files: list[str], data_root: str, login: str, dry_run: bool = False) -> dict:
     st = AccountStore(data_root, "42-attendance", login, dry_run)
     sessions, api_daily, api_monthly, warnings, inputs = {}, {}, {}, [], []
@@ -219,7 +228,7 @@ def import_42_attendance(files: list[str], data_root: str, login: str, dry_run: 
     summary = {
         "schema_version": SCHEMA_VERSION, "collector_version": __version__, "source": "42-attendance", "account_id": st.aid,
         "imported_at": iso(now()), "dry_run": dry_run, "inputs": inputs, "warnings": warnings,
-        "measures": "badge presence on campus (building access control); not cluster logtime, not work time",
+        "measures": measures_text(r["source"] for r in rows),
         "sessions": len(rows), "sessions_invalid": bad, "sources": dict(collections.Counter(r["source"] for r in rows)),
         "first_session": rows[0]["begin"] if rows else None, "last_session": rows[-1]["begin"] if rows else None,
         "days_with_presence": len(active), "hours_total_from_sessions": round(sum(r["hours_from_sessions"] for r in daily), 1),

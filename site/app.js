@@ -114,6 +114,7 @@
   $("name").textContent = person.name || person.handle || "about-me";
   var TI = P.time || {}, SC = TI.school || {}, VI = TI.videos || {};
   var since = Object.keys(SC.months || {})[0];
+  var WS = (SC.sources || []).some(function (s) { return /workstation/i.test(s); });   /* hours include school computer sessions */
   $("lede").textContent = (FR ? person.headline : person.headline_en || person.headline) || (FR
     ? "Je construis des outils système : traceurs, noyaux, bancs de mesure. " +
       (SC.hours ? n(SC.hours) + " heures sur le campus de 42" + (since ? " depuis " + since.slice(0, 4) : "") : "") +
@@ -136,7 +137,7 @@
   }
   var ym = function (m) { return mLabel(m); };
   if (SC.hours) ledgerRow(FR ? "École 42, présence sur le campus" : "42 school, presence on campus", n(SC.hours),
-    (FR ? pl(SC.days_present, "jour badgé", "jours badgés") + ", de " : pl(SC.days_present, "day", "days") + " badged in, ") +
+    (FR ? pl(SC.days_present, WS ? "jour de présence" : "jour badgé", WS ? "jours de présence" : "jours badgés") + ", de " : pl(SC.days_present, "day", "days") + (WS ? " present, " : " badged in, ")) +
     ym(Object.keys(SC.months)[0]) + (FR ? " à " : " to ") + ym(Object.keys(SC.months).slice(-1)[0]) +
     (SC.hours_added ? (FR ? ", dont " + n(SC.hours_added) + " h au plancher de " + n(SC.floor.hours_per_month) + " h/mois (" + ym(SC.floor.from) + " à " + ym(SC.floor.to) + ")"
                           : ", including " + n(SC.hours_added) + " h from the " + n(SC.floor.hours_per_month) + " h/month floor (" + ym(SC.floor.from) + " to " + ym(SC.floor.to) + ")") : ""));
@@ -146,10 +147,10 @@
   if (SC.hours || VI.hours_mid) ledgerRow("Total", "≈ " + n((SC.hours || 0) + (VI.hours_mid || 0)),
     FR ? "hors temps de code, que l'historique ne mesure pas" : "coding time not included: the histories do not measure it");
   $("heures-sum").textContent = FR
-    ? (SC.hours ? "La présence à 42 est mesurée au badge : c'est du temps sur place, pas forcément du temps d'étude. " : "Aucune donnée de présence 42 importée. ") +
+    ? (SC.hours ? (WS ? "La présence à 42 réunit le badge et les sessions sur les postes de l'école, sans compter deux fois le même moment : c'est du temps sur place, pas forcément du temps d'étude. " : "La présence à 42 est mesurée au badge : c'est du temps sur place, pas forcément du temps d'étude. ") : "Aucune donnée de présence 42 importée. ") +
       (SC.hours_added ? "Au début du cursus, de " + ym(SC.floor.from) + " à " + ym(SC.floor.to) + ", mon temps était compté sur les postes de l'école et non au badge, qui en a manqué une partie. Pour cette période, un minimum déclaré s'applique : chaque mois compte au moins " + n(SC.floor.hours_per_month) + " h (hachures). " : "") +
       (VI.hours_mid ? "Google ne fournit pas la durée des vidéos : le temps est estimé à partir de l'écart avec la vidéo suivante, plafonné à " + n(VI.cap_minutes) + " min." : "")
-    : (SC.hours ? "42 presence is measured by the access badge: time on site, not necessarily study time. " : "No 42 presence data imported. ") +
+    : (SC.hours ? (WS ? "42 presence combines the access badge and sessions on the school computers, never counting the same moment twice: time on site, not necessarily study time. " : "42 presence is measured by the access badge: time on site, not necessarily study time. ") : "No 42 presence data imported. ") +
       (SC.hours_added ? "Early in the curriculum, from " + ym(SC.floor.from) + " to " + ym(SC.floor.to) + ", my time was logged on the school computers, not by the badge, which missed much of it. For this period a declared minimum applies: each month counts at least " + n(SC.floor.hours_per_month) + " h (hatched). " : "") +
       (VI.hours_mid ? "Google does not export video durations: time is estimated from the gap to the next video, capped at " + n(VI.cap_minutes) + " min." : "");
   var hm = Object.keys(SC.months || {}).concat(Object.keys(VI.months || {})).sort();
@@ -224,8 +225,8 @@
     if (agent) row(FR ? "Avant mon premier agent de code" : "Before my first coding agent", n(hoursBefore(agent)), "h",
                    (FR ? "de présence à 42, sur " : "of presence at 42, over ") + gap(agent));
     $("ai-note").textContent = FR
-      ? "Dates mesurées : badge 42, exports Google (Gemini) et historiques des agents de code. Les assistants dont je n'ai pas importé l'historique n'y figurent pas."
-      : "Measured dates: 42 badge, Google exports (Gemini) and coding-agent histories. Assistants whose history I have not imported are not included.";
+      ? "Dates mesurées : présence à 42, exports Google (Gemini) et historiques des agents de code. Les assistants dont je n'ai pas importé l'historique n'y figurent pas."
+      : "Measured dates: 42 presence, Google exports (Gemini) and coding-agent histories. Assistants whose history I have not imported are not included.";
   })();
 
   /* ------------------------------------------------------------------ knowledge map */
@@ -519,13 +520,15 @@
   });
 
   /* ------------------------------------------------------------------ method */
-  [[FR ? "Présence à 42" : "42 presence", FR ? "Sessions de badge à l'entrée du campus (tableau de bord 42), fusionnées quand elles se chevauchent." : "Badge sessions at the campus entrance (42 dashboard), merged when they overlap."],
-   [FR ? "Avant le badge" : "Before the badge", SC.hours_added ? (FR ? "De " + ym(SC.floor.from) + " à " + ym(SC.floor.to) + ", le temps était compté sur les postes de l'école : chaque mois compte au moins " + n(SC.floor.hours_per_month) + " h, minimum déclaré dans la configuration locale. " + n(SC.hours_added) + " h ajoutées, montrées à part." : "From " + ym(SC.floor.from) + " to " + ym(SC.floor.to) + ", time was logged on the school computers: each month counts at least " + n(SC.floor.hours_per_month) + " h, a minimum declared in the local configuration. " + n(SC.hours_added) + " h added, shown apart.") : "—"],
+  [[FR ? "Présence à 42" : "42 presence", WS
+     ? (FR ? "Sessions de badge à l'entrée des bâtiments et sessions sur les postes de l'école (tableau de bord 42), fusionnées quand elles se chevauchent." : "Badge sessions at the building entrances and sessions on the school computers (42 dashboard), merged when they overlap.")
+     : (FR ? "Sessions de badge à l'entrée du campus (tableau de bord 42), fusionnées quand elles se chevauchent." : "Badge sessions at the campus entrance (42 dashboard), merged when they overlap.")],
+   [FR ? "Avant le badge" : "Before the badge", SC.hours_added ? (FR ? "De " + ym(SC.floor.from) + " à " + ym(SC.floor.to) + ", le temps était compté sur les postes de l'école : chaque mois compte au moins " + n(SC.floor.hours_per_month) + " h, minimum déclaré dans la configuration locale. " + n(SC.hours_added) + " h ajoutées, montrées à part." : "From " + ym(SC.floor.from) + " to " + ym(SC.floor.to) + ", time was logged on the school computers: each month counts at least " + n(SC.floor.hours_per_month) + " h, a minimum declared in the local configuration. " + n(SC.hours_added) + " h added, shown apart.") : null],
    [FR ? "Temps de vidéo" : "Video time", FR ? "Écart avec la vidéo suivante, plafonné ; la fourchette va du compte strict (fin de session ignorée) au plafond." : "Gap to the next video, capped; the range goes from the strict count (session ends ignored) to the cap."],
    [FR ? "Notions" : "Notions", FR ? "Une liste fixe de notions, reconnues par mots-clés dans les titres, recherches, questions, sujets de commit et consignes : une estimation, avec des erreurs possibles dans les deux sens." : "A fixed list of notions, matched by keywords in titles, searches, questions, commit subjects and prompts: an estimate, with errors possible both ways."],
    [FR ? "Jours" : "Days", FR ? "Une notion compte une fois par jour et par source : le volume produit en une journée ne gonfle pas la carte." : "A notion counts once per day and per source: the volume produced in one day does not inflate the map."],
    [FR ? "Liens" : "Links", FR ? "Notions présentes ensemble au moins 3 jours, pondérées par leur association plutôt que par leur fréquence." : "Notions seen together on at least 3 days, weighted by association rather than frequency."]
-  ].forEach(function (kv) { pair($("defs"), kv[0], kv[1]); });
+  ].forEach(function (kv) { if (kv[1]) pair($("defs"), kv[0], kv[1]); });
   $("stamp").textContent = (FR ? "Données générées le " : "Data generated on ") + dayFmt.format(new Date(P.generated_at)) + ".";
 
   /* ------------------------------------------------------------------ reading progress */

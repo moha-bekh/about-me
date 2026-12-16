@@ -475,12 +475,24 @@
     if (dt) el("span", { class: "pj-days", text: dt }, meta);
     if (it.repo && it.url) el("a", { class: "pj-repo", href: it.repo, rel: "noopener", text: FR ? "Code source" : "Source code" }, li);
   }
-  var DU = C.devutils || { tools: [] };
-  $("du-sum").textContent = FR
-    ? "Les outils que je construis sous l'organisation open source DevUtils : mesurer le comportement de Linux, diagnostiquer un environnement, le rendre reproductible."
-    : "The tools I build under the DevUtils open-source organisation: measure how Linux behaves, diagnose an environment, make it reproducible.";
-  if (DU.site) { var dl0 = el("a", { href: DU.site, rel: "noopener", text: "devutils-org.com" }, $("du-sum")); $("du-sum").insertBefore(document.createTextNode(" "), dl0); }
-  DU.tools.filter(function (x) { return shown(x.name); }).forEach(function (x) { var L = FR ? x.fr : x.en; card($("du-list"), x, x.name, L[0], L[1]); });
+  /* devutils: an optional organisation or tool collection (name, site, fr/en summary, tools); hidden when it has no tools */
+  var DU = C.devutils || {};
+  var duTools = (DU.tools || []).filter(function (x) { return shown(x.name); });
+  if (!duTools.length) {
+    $("devutils").remove(); $("nav-du").remove();
+  } else {
+    var duName = DU.name || "DevUtils";
+    $("du-h").textContent = duName; $("nav-du").textContent = duName;
+    $("du-sum").textContent = (FR ? DU.fr : DU.en) || (FR
+      ? "Les outils que je construis sous l'organisation open source DevUtils : mesurer le comportement de Linux, diagnostiquer un environnement, le rendre reproductible."
+      : "The tools I build under the DevUtils open-source organisation: measure how Linux behaves, diagnose an environment, make it reproducible.");
+    if (DU.site) {
+      var duHost = DU.site.replace(/^https?:\/\//, "").replace(/\/$/, "");
+      var dl0 = el("a", { href: DU.site, rel: "noopener", text: duHost }, $("du-sum"));
+      $("du-sum").insertBefore(document.createTextNode(" "), dl0);
+    }
+    duTools.forEach(function (x) { var L = FR ? x.fr : x.en; card($("du-list"), x, x.name, L[0], L[1]); });
+  }
   $("projets-sum").textContent = FR
     ? "Ce que j'ai construit en dehors de DevUtils, puis les projets du cursus de 42. Le nombre de jours vient de mes commits quand le dépôt est sur cette machine."
     : "What I built outside DevUtils, then projects from the 42 curriculum. The day count comes from my commits when the repository is on this machine.";

@@ -97,6 +97,22 @@ class ProfileTests(unittest.TestCase):
         with open(os.path.join(r["site"], "content.js")) as f:
             self.assertIn("example", f.read())
 
+    def test_content_template_is_usable(self):
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        tpl = os.path.join(repo, "content.example.js")
+        with open(tpl, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("window.CONTENT = {", text)
+        for key in ("hide:", "devutils:", "projects:", "books:", 'group: "42"'):
+            self.assertIn(key, text)
+        site = os.path.join(self.root, "site-src")
+        os.makedirs(site, exist_ok=True)
+        with open(os.path.join(site, "content.js"), "w") as f:
+            f.write("window.CONTENT = {example: true};")
+        r = write_profile(self.root, self.cfg, site_src=site, content=tpl)
+        with open(os.path.join(r["site"], "content.js"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), text)
+
 
 if __name__ == "__main__":
     unittest.main()

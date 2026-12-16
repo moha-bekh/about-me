@@ -175,4 +175,6 @@ python3 -m collector profile
 - Also: time invested (42 presence hours; technical-video hours *estimated* from gaps between views, as a range,
   since Takeout has no durations) and a knowledge map: ~40 notions matched in what was watched, searched, read and
   asked (learned) and in commits and coding-agent prompts (practised) — counts, first months and projects only.
+- Hand-written text (tools, projects, books, words to hide) comes from `~/.config/about-me/content.js`
+  (or `$ABOUT_ME_CONTENT`, or `--content`); start from `content.example.js`. The tools section is hidden when it has no tools.
 - The page (`site/` in this repository) is a local draft: review it before publishing anything.

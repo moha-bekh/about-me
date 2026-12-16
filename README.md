@@ -31,6 +31,25 @@ python3 -m unittest discover -s tests -t .   # test suite (fictitious data only)
 Optional personal settings (identities, excluded paths…) go in `<data-root>/config.json`
 — copy `config.example.json`. That file is outside the repository on purpose.
 
+## Your own about-me page
+
+```sh
+python3 -m collector collect                 # your traces on this machine (repeat on each machine)
+python3 -m collector import-takeout <zip>    # optional: account exports (see docs/COMMANDS.md)
+python3 -m collector profile                 # -> <data-root>/profile/site/index.html
+```
+
+1. **Identities.** In `<data-root>/config.json`, list every e-mail you have committed with
+   (`identity_emails`: old addresses, 42 cluster addresses, GitHub noreply). Commits signed by other
+   addresses are not counted as yours.
+2. **Text.** The numbers are measured; your tools, projects and books are written by hand in
+   `~/.config/about-me/content.js`. Start from the template:
+   `mkdir -p ~/.config/about-me && cp content.example.js ~/.config/about-me/content.js`
+3. Run `profile` again and open `<data-root>/profile/site/index.html`.
+
+Everything stays on your machine: the data root is never versioned, and nothing is sent anywhere.
+Read [docs/PRIVACY.md](docs/PRIVACY.md) before sharing the generated page.
+
 ## Platform status
 
 | Platform | Status |
